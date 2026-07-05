@@ -1,0 +1,14 @@
+{
+  "name": "reel-studio-marketplace",
+  "description": "The Reel Studio content-production pipeline for Claude Code.",
+  "owner": {
+    "name": "Aiden Johnston"
+  },
+  "plugins": [
+    {
+      "name": "reel-studio",
+      "source": "./",
+      "description": "Script, edit, review, animate, thumbnail, fetch, and research short-form Reels, driven by a reel-producer subagent and configured with your own brand.md."
+    }
+  ]
+}

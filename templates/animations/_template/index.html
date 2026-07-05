@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <!--
+      ============================================================
+      REEL ANIMATION TEMPLATE  (9:16 explainer b-roll)
+      Copy this whole folder to marketing/animations/<reel-slug>/<beat-slug>/,
+      then edit the two EDIT ZONES below to depict the beat being spoken.
+      Render:  cd <that folder> && npx hyperframes render -o renders/<beat>.mp4
+
+      BRAND TOKENS live in the :root block below. Point them at your own brand:
+      set the accent color, fonts, and any label convention from your brand.md.
+      Neutral, working defaults are pre-filled so it renders out of the box.
+      Keep on-screen text within your brand.md voice rules (e.g. many creators
+      ban em/en dashes).
+
+      Safe zones: top ~14% + bottom ~18% are kept clear (platform UI + caption band).
+      Lean on the /hyperframes + /faceless-explainer or /motion-graphics skills
+      for HOW to compose and animate. This file only fixes the brand + canvas.
+
+      NEED A REAL LOGO / IMAGE?  Do NOT hand-draw a trademark in CSS. Fetch the real
+      one with the /fetch-image skill, drop the file in this beat's ./_assets/ folder,
+      and reference it by RELATIVE path (see the commented <img> in EDIT ZONE 1). Local
+      files only — rule #6 forbids network fetches at render time (a relative <img> is a
+      local file, not a fetch; the font + GSAP CDN links above are the only allowed hosts).
+      ============================================================
+    -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Replace with your brand's fonts (see brand.md). These are neutral defaults. -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --paper: #fcfbf8;   /* background — swap for your brand.md background color */
+        --ink: #1c1a17;     /* near-black text — swap for your brand.md ink color */
+        --muted: #5b544c;   /* secondary text */
+        --accent: /* set to your brand.md accent color */ #3b82f6;  /* SOLE accent — one signature color */
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        width: 1080px; height: 1920px; overflow: hidden;
+        background: var(--paper);
+      }
+      /* Replace font-family values with your brand's fonts (see brand.md). */
+      body { font-family: "Inter", sans-serif; color: var(--ink); }
+      .display { font-family: "Fraunces", serif; }
+      .hl { color: var(--accent); }
+      /* Stage keeps content inside the safe band. Keep top/bottom clear. */
+      #stage {
+        position: absolute; left: 0; right: 0; top: 14%; bottom: 18%;
+        display: flex; flex-direction: column;
+        align-items: center; justify-content: center;
+        padding: 0 96px; text-align: center;
+      }
+      #headline { font-size: 96px; font-weight: 600; line-height: 1.08; letter-spacing: -0.02em; }
+      #rule { width: 220px; height: 8px; background: var(--accent); border-radius: 4px; margin-top: 56px; }
+      #sub { margin-top: 40px; font-size: 44px; font-weight: 500; color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <!-- data-duration = clip length in seconds. Keep b-roll fills SHORT (1-3s). -->
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="3"
+      data-width="1080"
+      data-height="1920"
+    >
+      <!-- ===================== EDIT ZONE 1: what's on screen ===================== -->
+      <!-- Placeholder copy. Replace with the words this beat should depict. -->
+      <div id="stage" class="clip" data-start="0" data-duration="3" data-track-index="1">
+        <div id="headline" class="display">
+          your <span class="hl">big idea</span>
+        </div>
+        <div id="rule"></div>
+        <div id="sub">one line of context</div>
+
+        <!-- REAL LOGO / IMAGE (uncomment + point at your fetched file). A relative path
+             to ./_assets/ is a LOCAL file, so it's render-safe. SVG scales crisply;
+             animate it like any other clip via the timeline below.
+        <img id="logo" class="clip" src="./_assets/logo.svg" alt="logo"
+             data-start="0" data-duration="3" data-track-index="2"
+             style="width: 320px; height: auto;" />
+        -->
+      </div>
+      <!-- ======================================================================== -->
+    </div>
+
+    <script>
+      // ===================== EDIT ZONE 2: how it moves =====================
+      // One paused, seek-safe GSAP timeline named "main". Keep motion subtle —
+      // this is b-roll, not the star. It must illustrate the spoken words.
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      tl.from("#headline", { opacity: 0, y: 40, duration: 0.6, ease: "power3.out" }, 0.1)
+        .from("#rule", { scaleX: 0, transformOrigin: "left center", duration: 0.5, ease: "power2.out" }, 0.5)
+        .from("#sub", { opacity: 0, y: 20, duration: 0.5, ease: "power2.out" }, 0.7);
+      window.__timelines["main"] = tl;
+      // =====================================================================
+    </script>
+  </body>
+</html>

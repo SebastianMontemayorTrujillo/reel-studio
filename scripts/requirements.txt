@@ -1,0 +1,14 @@
+# reel-studio — Python dependencies for the pipeline scripts.
+#   pip install -r scripts/requirements.txt
+#
+# Most scripts use only the Python standard library. These three cover the
+# skills that need more:
+
+faster-whisper>=1.0        # transcribe.py — local speech-to-text for unscripted takes
+google-genai>=0.3          # review.py (gemini engine) — native-video reel critique. Optional:
+                           #   review.py --engine frames needs neither this nor a key.
+yt-dlp>=2024.1             # fetch-media (ytdl.py) + viral-research fallback download
+
+# NOT pip-installable — must be on your PATH separately (see README.md):
+#   ffmpeg, ffprobe   — every video/audio script
+#   node + npx        — the HyperFrames engine (reel-animation, create-thumbnail, screenshots)

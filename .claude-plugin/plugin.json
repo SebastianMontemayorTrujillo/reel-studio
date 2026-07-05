@@ -1,0 +1,26 @@
+{
+  "name": "reel-studio",
+  "displayName": "Reel Studio",
+  "version": "0.1.0",
+  "description": "A full talking-head Reel production pipeline for Claude Code: script, edit (Mino Lee's MVES SOP), review, animate, thumbnail, fetch media, and data-backed niche research, driven by a reel-producer subagent. Configure it for your own account with a brand.md file.",
+  "author": {
+    "name": "Aiden Johnston"
+  },
+  "license": "MIT",
+  "keywords": [
+    "reels",
+    "short-form",
+    "video",
+    "instagram",
+    "tiktok",
+    "marketing",
+    "content",
+    "mves"
+  ],
+  "mcpServers": {
+    "vyra": {
+      "type": "http",
+      "url": "https://api.usevyra.com/mcp"
+    }
+  }
+}
