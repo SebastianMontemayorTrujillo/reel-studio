@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark">
+  <link rel="icon" href="icons.svg">
   <title>Reel Studio</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.mjs"></script>
@@ -47,6 +48,10 @@
       <p>Enter text for the current playhead position. Times use timeline seconds.</p>
       <textarea id="words" rows="3" maxlength="2000" placeholder="Write a caption…" aria-label="Caption text"></textarea>
       <button id="addCue" class="wide secondary">Add caption</button>
+      <input type="file" accept=".srt" id="srt" hidden>
+      <button id="loadSrt" class="wide">Import SRT captions</button>
+      <input type="search" id="search" placeholder="Find a spoken line…" aria-label="Search captions">
+      <div id="pager" class="row"></div>
       <div id="cues"></div>
     </section>
     <section id="shorts" hidden>

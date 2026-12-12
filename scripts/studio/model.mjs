@@ -159,3 +159,30 @@ export class History {
     return this.#current
   }
 }
+
+export function validCaption(text) {
+  return text.length <= 2000 && !/[\x00-\x09\x0b-\x1f]/.test(text) &&
+    text.split('\n').every(line => line.trim() && !/^\s*[-+]?\d+:\d+:\d+.*-->/.test(line))
+}
+
+// Local transcribe.py output and plain UTF-8 SRT. Reject malformed blocks
+// before touching the current edit, so import is a single undoable operation.
+export function parseSrt(input) {
+  const time = value => {
+    const parts = /^(\d+):([0-5]\d):([0-5]\d)[,.](\d{3})$/.exec(value)
+    if (!parts) return NaN
+    const [,h,m,s,ms] = parts.map(Number)
+    return Math.round((h*3600 + m*60 + s + ms/1000) * 30)
+  }
+  return input.trim().replace(/\r\n?/g, '\n').split(/\n[ \t]*\n+/).map((block, i) => {
+    const lines = block.split('\n')
+    if (/^\d+\s*$/.test(lines[0])) lines.shift()
+    const span = lines.shift()?.trim().split(/\s+-->\s+/) ?? []
+    const [start,end] = span.map(time)
+    const text = lines.join('\n').trim()
+    if (span.length !== 2 || !Number.isSafeInteger(end) || !(start < end) || !validCaption(text)) {
+      throw new Error('Check timing and text in SRT caption ' + (i + 1))
+    }
+    return {start,end,text}
+  })
+}

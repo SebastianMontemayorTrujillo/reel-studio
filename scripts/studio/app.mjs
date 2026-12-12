@@ -1,4 +1,4 @@
-import {History, total, locate, duration, trim, split, move, duplicate, remove, append, patch} from './model.mjs'
+import {History, parseSrt, validCaption, total, locate, duration, trim, split, move, duplicate, remove, append, patch} from './model.mjs'
 import {createPlayer} from './player.mjs'
 import {createTimeline, clock} from './timeline.mjs'
 import {createExport} from './export.mjs'
@@ -91,12 +91,20 @@ window.onbeforeunload = e => {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) save() })
 
-function showTab(name) {
+const pageSize = 40
+let cuePage = 0
+
+function showTab(name, cueIndex) {
   for (const tab of all('[data-tab]')) {
     const active = tab.dataset.tab === name
     tab.classList.toggle('active', active)
     tab.setAttribute('aria-pressed', active)
     $(tab.dataset.tab).hidden = !active
+  }
+  if (cueIndex !== undefined) {
+    $('search').value = ''
+    listCues(Math.floor(cueIndex / pageSize))
+    $('cues').children[cueIndex % pageSize]?.querySelector('textarea').focus()
   }
 }
 for (const tab of all('[data-tab]')) tab.onclick = () => showTab(tab.dataset.tab)
@@ -213,11 +221,12 @@ const openExport = createExport({request, notify, pause, current:() => ({edit, m
 $('export').onclick = () => openExport()
 
 function render(next, at) {
+  const changedNotes = edit?.captions !== next.captions || edit?.shorts !== next.shorts ||
+    total(edit) !== total(next)
   if (edit && edit.shorts !== next.shorts && edit.clips !== next.clips) marks = null
-  if (!edit || edit.music !== next.music || edit.musicDb !== next.musicDb) {
-    edit = next
-    library()
-  } else edit = next
+  const changedMix = !edit || edit.music !== next.music || edit.musicDb !== next.musicDb
+  edit = next
+  if (changedMix) library()
   document.title = edit.name + ' · Reel Studio'
   $('name').value = edit.name
   $('name').style.width = width(edit.name)
@@ -229,12 +238,14 @@ function render(next, at) {
   $('redo').disabled = !history.canRedo
   timeline.draw(edit)
   updateMarks(marks)
-  annotations()
+  if (changedNotes) annotations()
   index = -2
   seek(at)
 }
 function commit(next, at = frame) {
   if (next === edit) return
+  if (next.captions.length > 10000) return notify('Limit the project to 10,000 captions')
+  if (next.shorts.length > 1000) return notify('Limit the project to 1,000 shorts')
   if (next.clips.length > 256) return notify('A project can contain up to 256 clips')
   render(history.push(next), at)
   queue()
@@ -345,9 +356,12 @@ $('addShort').onclick = () => {
 }
 $('addCue').onclick = () => {
   const text = $('words').value.trim()
-  if (!text || /\n\s*\n/.test(text)) return notify('Enter caption text without blank lines')
+  if (!validCaption(text)) return notify('Use plain caption text without blank lines, tabs or time codes')
+  $('search').value = ''
   const cue = {text, start:frame, end:Math.min(frame + 75, total(edit))}
-  commit({...edit, captions:[...edit.captions, cue].sort((a,b) => a.start - b.start)})
+  const captions = [...edit.captions, cue].sort((a,b) => a.start - b.start)
+  cuePage = Math.floor(captions.indexOf(cue) / pageSize)
+  commit({...edit, captions})
   $('words').value = ''
 }
 
@@ -386,7 +400,42 @@ function annotations() {
     card.append(actions)
     return card
   }))
-  $('cues').replaceChildren(...edit.captions.map((cue, i) => {
+  listCues()
+}
+
+$('loadSrt').onclick = () => $('srt').click()
+$('srt').onchange = async e => {
+  const [file] = e.target.files
+  if (!file) return
+  e.target.value = ''
+  try {
+    if (file.size > 1500000) throw new Error('Import an SRT under 1.5 MB')
+    const cues = parseSrt(await file.text())
+    if (cues.some(c => c.end > total(edit))) throw new Error('SRT extends past this timeline. Check the edit or subtitle times.')
+    const captions = [...edit.captions, ...cues].sort((a,b) => a.start - b.start)
+    if (new Blob([JSON.stringify({...edit,captions})]).size > 2050000) throw new Error('This import exceeds the project size limit')
+    $('search').value = ''
+    cuePage = 0
+    commit({...edit,captions})
+  } catch (error) { notify(error.message) }
+}
+$('search').oninput = () => listCues(0)
+function listCues(page = cuePage) {
+  const term = $('search').value.toLocaleLowerCase()
+  const matches = edit.captions.map((_, i) => i).filter(i =>
+    !term || edit.captions[i].text.toLocaleLowerCase().includes(term))
+  const size = pageSize
+  page = Math.min(page, Math.max(0, Math.ceil(matches.length / size) - 1))
+  cuePage = page
+  const prev = control('Previous', () => listCues(page - 1))
+  const next = control('Next', () => listCues(page + 1))
+  prev.disabled = page === 0
+  next.disabled = (page + 1) * size >= matches.length
+  $('pager').hidden = matches.length <= size
+  $('pager').replaceChildren(prev,element('small', (page+1) + ' / ' + Math.ceil(matches.length/size)),next)
+  if (!matches.length && term) return $('cues').replaceChildren(element('p','No matching captions'))
+  $('cues').replaceChildren(...matches.slice(page*size,(page+1)*size).map(i => {
+    const cue = edit.captions[i]
     const card = element('div', '', 'caption')
     const line = element('div', '', 'row')
     const text = element('textarea')
@@ -401,9 +450,9 @@ function annotations() {
       commit({...edit,captions})
     }
     text.onchange = () => {
-      if (!text.value.trim() || /\n\s*\n/.test(text.value.trim())) {
+      if (!validCaption(text.value.trim())) {
         text.value = cue.text
-        return notify('Enter caption text without blank lines')
+        return notify('Use plain caption text without blank lines, tabs or time codes')
       }
       update({text:text.value.trim()})
     }

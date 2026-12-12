@@ -162,3 +162,22 @@ test('history retains at most 100 undo steps', () => {
   assert.equal(history.current.name, '5')
   assert.equal(history.canUndo, false)
 })
+
+test('import multiline UTF-8 SRT into edited frames with CRLF and hour boundaries', async () => {
+  const {parseSrt} = await import('../scripts/studio/model.mjs')
+  const srt = '\uFEFF1\r\n00:00:00,033 --> 00:00:02,000\r\n¡Hola!\r\nThanks\r\n\r\n' +
+    '2\r\n01:00:00,100 --> 01:00:03,400\r\nOutro\r\n'
+  assert.deepEqual(parseSrt(srt), [
+    {start:1, end:60, text:'¡Hola!\nThanks'},
+    {start:108003, end:108102, text:'Outro'},
+  ])
+})
+
+test('caption import cannot smuggle a second timing or create empty or inverted cuts', async () => {
+  const {parseSrt} = await import('../scripts/studio/model.mjs')
+  const good = '1\n00:00:00,033 --> 00:00:02,000\nTest'
+  for (const text of ['', 'bad', good + '\n' + good, good.replace('02,000','00,040'),
+    good.replace('Test', ''), good.replace('Test', 'A'.repeat(2001))]) {
+    assert.throws(() => parseSrt(text), /caption|SRT/i)
+  }
+})

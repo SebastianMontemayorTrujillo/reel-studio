@@ -10,7 +10,7 @@ export function clock(frame) {
 
 export function createTimeline({asset, request, seek, commit, notify, showTab}) {
   const scroll = $('scroller'), sequence = $('sequence'), zoom = $('zoom')
-  let edit, length, frame, waveform, selected
+  let edit, length, frame, waveform, selected, peaks
   const position = (el, start, end) => {
     el.style.left = percent(start / length)
     if (end !== undefined) el.style.width = percent((end - start) / length)
@@ -68,27 +68,40 @@ export function createTimeline({asset, request, seek, commit, notify, showTab}) 
   }
 
   async function music(id) {
-    if (id === waveform) return
+    if (id === waveform) return drawWave()
     waveform = id
+    peaks = null
     $('audioTrack').classList.toggle('loaded', !!id)
     $('trackName').textContent = id ? asset(id).name : 'Add music from Media'
     $('wave').replaceChildren()
     if (!id) return
     try {
-      const {peaks} = await request('api/peaks/' + id)
+      const result = await request('api/peaks/' + id)
       if (id !== waveform) return
-      const ns = 'http://www.w3.org/2000/svg'
-      const svg = document.createElementNS(ns, 'svg')
-      const path = document.createElementNS(ns, 'path')
-      svg.setAttribute('viewBox', '0 -100 ' + peaks.length + ' 200')
-      svg.setAttribute('preserveAspectRatio', 'none')
-      path.setAttribute('d', peaks.map((p, i) => 'M' + i + ' ' + -100 * p + 'V' + 100 * p).join(''))
-      svg.append(path)
-      $('wave').append(svg)
+      peaks = result.peaks
+      drawWave()
     } catch (error) { notify(error.message) }
   }
 
+  function drawWave() {
+    if (!peaks) return
+    // Sample the loop at bounded resolution even for an hours-long timeline.
+    const loops = length / asset(waveform).frames
+    const ns = 'http://www.w3.org/2000/svg'
+    const svg = document.createElementNS(ns, 'svg')
+    const path = document.createElementNS(ns, 'path')
+    svg.setAttribute('viewBox', '0 -100 1024 200')
+    svg.setAttribute('preserveAspectRatio', 'none')
+    path.setAttribute('d', Array.from({length:1024}, (_, i) => {
+      const p = peaks[Math.floor((i/1024 * loops % 1) * peaks.length)]
+      return 'M' + i + ' ' + -100 * p + 'V' + 100 * p
+    }).join(''))
+    svg.append(path)
+    $('wave').replaceChildren(svg)
+  }
+
   function draw(next) {
+    const resized = length !== (total(next) || 1)
     length = total(next) || 1
     $('length').textContent = clock(total(next))
     if (edit?.clips !== next.clips) {
@@ -117,17 +130,16 @@ export function createTimeline({asset, request, seek, commit, notify, showTab}) 
     }
     if (edit?.captions !== next.captions || total(next) !== (edit && total(edit))) {
       $('ccLabel').hidden = $('ccTrack').hidden = !next.captions.length
-      $('ccTrack').replaceChildren(...next.captions.map(cue => {
+      $('ccTrack').replaceChildren(...next.captions.map((cue,i) => {
         const el = document.createElement('button')
         position(el, cue.start, cue.end)
         el.textContent = cue.text
-        el.onclick = () => { seek(cue.start); showTab('captions') }
+        el.onclick = () => { seek(cue.start); showTab('captions',i) }
         return el
       }))
     }
     edit = next
-    music(edit.music)
-    if (edit.music) $('wave').style.width = percent(asset(edit.music).frames / length)
+    if (resized || edit.music !== waveform) music(edit.music)
     ruler()
   }
 

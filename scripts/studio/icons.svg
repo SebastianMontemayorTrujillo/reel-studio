@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg">
+  <rect width="100%" height="100%" rx="6" fill="#b5a2ff"/><svg viewBox="0 0 32 32"><path d="M9 24V8h10a6 6 0 0 1 1 12l5 5h-6l-5-6v5Z" fill="#191723"/></svg>
   <symbol id="pencil" viewBox="0 0 24 24"><path d="M4 16 16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4"/></symbol>
   <symbol id="undo" viewBox="0 0 24 24"><path d="M3 10h11a6 6 0 0 1 0 12H9M8 5l-5 5 5 5"/></symbol>
   <symbol id="redo" viewBox="0 0 24 24"><path d="M21 10H10a6 6 0 0 0 0 12h5M16 5l5 5-5 5"/></symbol>

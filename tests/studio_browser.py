@@ -36,6 +36,20 @@ def exercise(url, temp):
         expect(element("#monitor")).to_have_js_property("readyState", 4)
         expect(element("#wave path")).to_have_count(1)
         capture(page, "editor")
+        # Both the ruler and the grab handles map pixels onto edited frames.
+        box = element("#ruler").bounding_box()
+        page.mouse.click(box["x"] + .75 * box["width"], box["y"] + 15)
+        expect(element("#clock")).to_have_text("00:07:15")
+        click("#home")
+        edge = element(".clip .end").first.bounding_box()
+        x, y = edge["x"] + 2, edge["y"] + 10
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x - box["width"] * .1, y, steps=5)
+        page.mouse.up()
+        expect(element("#length")).to_have_text("00:09:00")
+        click("#undo")
+        expect(element("#length")).to_have_text("00:10:00")
         click("#play")
         expect(element("#clock")).not_to_have_text("00:00:00")
         click("#play")
@@ -77,6 +91,27 @@ def exercise(url, temp):
         element("#words").fill("A new day")
         click("#addCue")
         expect(element("#cue")).to_have_text("A new day")
+        element("#srt").set_input_files({
+            "name": "example.srt", "mimeType": "text/plain",
+            "buffer": b"1\n00:00:03,000 --> 00:00:04,500\nAcross the cut\n"
+        })
+        expect(element(".caption")).to_have_count(2)
+        bulk = "\n\n".join(
+            f"{i}\n00:00:05,000 --> 00:00:06,000\nLine {i}" for i in range(1, 41))
+        element("#srt").set_input_files({
+            "name": "bulk.srt", "mimeType": "text/plain", "buffer": bulk.encode()})
+        expect(element(".caption")).to_have_count(40)
+        element("#pager button").last.click()
+        expect(element(".caption")).to_have_count(2)
+        element(".caption textarea").last.fill("Last line")
+        press("Tab")
+        expect(element(".caption textarea").last).to_have_value("Last line")
+        click("#undo")
+        click("#undo")
+        element("#search").fill("across")
+        expect(element(".caption")).to_have_count(1)
+        element(".caption .row button").first.click()
+        expect(element("#clock")).to_have_text("00:03:00")
         click("#next")
         for _ in range(6):
             press("ArrowLeft")
@@ -100,6 +135,10 @@ def exercise(url, temp):
         click("#startJob")
         expect(element("#results video")).to_be_visible(timeout=60000)
         expect(element("#results video")).to_have_js_property("readyState", 4)
+        plan_url = element("#results a[download='plan.json']").get_attribute("href")
+        plan = page.request.get(url + plan_url).json()
+        assert plan["range_frames"] == [114, 138], plan
+        assert Path(plan["captions"]).read_text().count("-->") == 2
         capture(page, "export")
         href = element("#results a[download$='.mp4']").first.get_attribute("href")
         output = temp / "short.mp4"
@@ -110,6 +149,9 @@ def exercise(url, temp):
         assert int(video["nb_frames"]) == 24, video
         assert video["width"] * 16 == video["height"] * 9, video
         assert audio["codec_name"] == "aac"
+        element("#results video").focus()
+        press("Space")
+        expect(element("#results video")).to_have_js_property("ended", True)
         press("Escape")
         expect(element("#length")).to_have_text("00:09:00")
         page.set_viewport_size({"width": 390, "height": 844})
