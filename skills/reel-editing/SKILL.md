@@ -2,8 +2,7 @@
 name: reel-editing
 description: >-
   Cut and assemble a talking-head into a finished reel following the MVES editing
-  SOP (order of operations, pacing, captions, b-roll, music), driving Vyra when
-  connected and always writing a build.md decision-list. Use when a reel's footage
+  SOP (order of operations, pacing, captions, b-roll, music), using local FFmpeg or Vyra and always writing a build.md decision-list. Use when a reel's footage
   exists (scripted or unscripted) and it's time to actually edit the video.
 allowed-tools: Read, Glob, Grep, Write, Edit, Bash
 ---
@@ -18,8 +17,9 @@ order of operations every reel, no exceptions, so it's "minimum viable" instead 
 
 Adapted from creator **Mino Lee's Minimum Viable Editing Strategy (MVES)**, reconciled to how this
 agent actually works:
-- You drive **Vyra** (its MCP) when a project is open; otherwise you hand off a complete `build.md`
-  that Vyra or you (CapCut, ~2 min) executes. A stalled Vyra never blocks a post.
+- Continue an open **Vyra** project via its MCP. For a local edit or when Vyra is
+  unavailable, use **`reel-render`** to turn these decisions into a preview and final MP4.
+  Always keep a complete `build.md`.
 - **During assembly you can't see the live timeline** — `captureFrame` helps but has MISLED us (see
   Captions), so prove structure over frame-grabs. But once the reel is **exported**, you DO review it:
   run the `reel-review` skill on the render (step 7) instead of leaving all visual judgment to the creator.
@@ -52,10 +52,11 @@ is never lost to a Vyra hiccup.
    tangents. Cut the flub takes (someone's mic knock, an "oh shoot" restart) entirely.
 
 2. **Kill dead space** — the #1 hack, and DON'T guess: run
-   `python "${CLAUDE_PLUGIN_ROOT}/scripts/silences.py" "<clip>" --min-silence 0.3` — it prints every silent gap to
+   `python "${CLAUDE_PLUGIN_ROOT}/scripts/silences.py" "<clip>" --min-silence 0.3 --padding 0.08 --json` — it prints every silent gap to
    CUT and the speech spans to KEEP. Trim to the KEEP spans; cut slightly *before* each pause ends.
    Consume its output directly (do NOT hand-retype spans — that dropped "smoking addicts" once). Note
-   the pass in build.md.
+   the pass in build.md. For local renders, `render.py <clip> --remove-silence --dry-run`
+   runs this analysis and emits an editable `keep` array. Reuse the saved plan.
 
 3. **Frame / scale** — a typical b-roll library is **~97% horizontal (16:9); only a few clips are
    truly vertical.** In a 9:16 canvas, horizontal clips **MUST be `scaleMode: fill`, center-anchored
@@ -117,11 +118,10 @@ is never lost to a Vyra hiccup.
    you paste via `fetch-media`. **Gentle lift, never a spike:** low bed under the VO (~15%),
    a smooth easeInOut swell to a modest peak (~22-24%, NOT 34%+) landing on the payload turn, back
    down for the closer, gentle fade to 0 — no loud tail, music never buries the VO. Mute b-roll audio.
-   **Baking a commercial track (e.g. Runaway) into posts is fine** ("other creators do
-   this") — do NOT push the IG-licensed-audio swap; the only real note is content-ID may auto-mute.
+   Use cleared music for the final export. Tracks labeled `ref` are for scratch edits.
 
 7. **Review the render** — the loop-closer, and the step that used to not exist. After the reel is
-   assembled, **export it** — either via the Vyra MCP (`exportProject` → `getExportStatus.downloadUrl`
+   assembled, **export it** via `reel-render`, the Vyra MCP (`exportProject` → `getExportStatus.downloadUrl`
    → fetch to `marketing/reels/<slug>/export.mp4`; your Vyra tab stays open during render) or you
    drop it there manually. Then run the **`reel-review`** skill on it:
    `${CLAUDE_PLUGIN_ROOT}/scripts/review.py` grades the finished video against this
@@ -136,10 +136,10 @@ items) — big batches time out AND corrupt sibling tracks; **re-fetch `context`
 before retrying (don't trust a stale "empty/done" read, don't double-add); `trimEnd` must be < the
 clip's true source duration; **track IDs RENUMBER after deletes** so re-read IDs before positional
 adds. The talking-head track is cheaply rebuildable from the silences.py KEEP map if clobbered.
-If Vyra isn't connected, don't block — deliver a complete `build.md` and move on.
+If Vyra is unavailable, use `reel-render` when the source files are local.
 
 ## Output: write `build.md`
-Drive Vyra with these decisions; ALWAYS also write `marketing/reels/<date-slug>/build.md` so the edit
+Keep these decisions in the active editor or local JSON plan. ALWAYS write `marketing/reels/<date-slug>/build.md` so the edit
 is reproducible. Reference footage + b-roll by filename/path.
 
 ```markdown

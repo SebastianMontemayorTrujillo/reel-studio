@@ -28,9 +28,12 @@ Usage (run from your project root):
 
 import argparse
 import os
-import subprocess
+import shutil
 import sys
+import tempfile
 from pathlib import Path
+
+from frame_sampler import add_frame_options, run, sample_frames
 
 # Output/anchor root: $REEL_STUDIO_ROOT if set, else the current working directory (your project).
 PROJECT_ROOT = Path(os.environ.get("REEL_STUDIO_ROOT") or Path.cwd()).resolve()
@@ -42,8 +45,7 @@ def die(msg: str, code: int = 1) -> "None":
 
 
 def require_tool(name: str) -> "None":
-    from shutil import which
-    if which(name) is None:
+    if shutil.which(name) is None:
         die(f"{name} is not on PATH. Install ffmpeg (it ships ffprobe too) and retry.")
 
 
@@ -62,23 +64,6 @@ def resolve_video(path_str: str) -> Path:
     return p
 
 
-def probe_duration(video: Path) -> float:
-    out = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-         "-of", "default=noprint_wrappers=1:nokey=1", str(video)],
-        capture_output=True, text=True,
-    )
-    if out.returncode != 0:
-        die(f"ffprobe could not read {video.name}: {out.stderr.strip() or 'unknown error'}")
-    try:
-        dur = float(out.stdout.strip())
-    except ValueError:
-        die(f"ffprobe returned no duration for {video.name} (is it a video?)")
-    if dur <= 0:
-        die(f"{video.name} has zero duration")
-    return dur
-
-
 def secs_label(seconds: float) -> str:
     """0:07-style label for filenames -> '00m07s' (filename-safe, sorts right)."""
     total = int(round(seconds))
@@ -87,17 +72,17 @@ def secs_label(seconds: float) -> str:
 
 def extract_one(video: Path, timestamp, out: Path, png: bool) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
-    # -ss BEFORE -i = fast seek; -frames:v 1 = a single frame; -q:v 2 = high quality.
-    cmd = ["ffmpeg", "-y", "-ss", str(timestamp), "-i", str(video),
-           "-frames:v", "1"]
-    if not png:
-        cmd += ["-q:v", "2"]
-    cmd += [str(out)]
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    if res.returncode != 0 or not out.exists():
-        die(f"ffmpeg failed to grab a frame at {timestamp}: "
-            f"{res.stderr.strip().splitlines()[-1] if res.stderr.strip() else 'unknown error'}")
-    return out.resolve()
+    if out.resolve() == video:
+        die("choose an image output separate from the video")
+    # -ss before -i is a fast seek. FFmpeg may succeed with no output past EOF,
+    # so check a fresh destination before replacing any existing cover.
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        image = Path(tmp) / ("pick.png" if png else "pick.jpg")
+        run(["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-ss", str(timestamp),
+             "-protocol_whitelist", "file", "-i", str(video), "-map", "0:V:0", "-frames:v", "1", "-q:v", "2", str(image)])
+        if not image.exists() or not image.stat().st_size:
+            die(f"No video frame at {timestamp}. Check the duration.")
+        return image.replace(out).resolve()
 
 
 def default_frames_dir(video: Path) -> Path:
@@ -108,35 +93,23 @@ def do_candidates(args) -> "None":
     require_tool("ffmpeg")
     require_tool("ffprobe")
     video = resolve_video(args.video)
-    n = max(1, args.n)
-    dur = probe_duration(video)
-
-    out_dir = Path(args.out).resolve() if args.out else default_frames_dir(video)
+    if args.n < 1:
+        die("--n must be positive")
+    out_dir = resolve_out(args.out) if args.out else default_frames_dir(video)
     out_dir.mkdir(parents=True, exist_ok=True)
-
-    # Evenly spaced across the middle of the clip, skipping the first/last ~8%
-    # (intros/outros are usually a title card or a turn-away, not a good face).
-    lo, hi = dur * 0.08, dur * 0.92
-    if hi <= lo:  # very short clip: just sample the whole thing
-        lo, hi = 0.0, dur
-    if n == 1:
-        stamps = [(lo + hi) / 2]
-    else:
-        step = (hi - lo) / (n - 1)
-        stamps = [lo + step * i for i in range(n)]
-
-    saved = []
-    for i, t in enumerate(stamps, start=1):
-        out = out_dir / f"cand_{i:02d}_{secs_label(t)}.jpg"
-        extract_one(video, round(t, 2), out, png=False)
-        saved.append((out, t))
-        print(str(out))
-        print(f"  at {secs_label(t)} ({round(t, 2)}s) "
-              f"-> re-grab full-res with: at \"{args.video}\" {round(t, 2)}",
-              file=sys.stderr)
-    if not saved:
-        die("no candidate frames were produced")
-    print(f"\n{len(saved)} candidates in {out_dir}. Read them, pick the best face, "
+    with tempfile.TemporaryDirectory(dir=out_dir) as tmp:
+        work = Path(tmp)
+        frames = sample_frames(video, work, count=args.n, max_edge=args.max_edge, cache_dir=args.cache_dir)
+        for i, (t, path) in enumerate(frames, start=1):
+            out = out_dir / f"cand_{i:02d}_{secs_label(t)}.jpg"
+            if out.resolve() == video:
+                die("choose a candidate folder separate from the video")
+            if args.cache_dir:
+                path = Path(shutil.copyfile(path, work / path.name))
+            print(path.replace(out))
+            print(f'  at {secs_label(t)} ({t}s) -> re-grab full-res with: at "{args.video}" {t}',
+                  file=sys.stderr)
+    print(f"\n{len(frames)} candidates in {out_dir}. Read them, pick the best face, "
           f"then run `at` at that timestamp.", file=sys.stderr)
 
 
@@ -160,7 +133,9 @@ def do_at(args) -> "None":
     else:
         out = default_frames_dir(video) / f"pick_{secs_label(_ts_seconds(args.timestamp))}.png"
     # PNG (lossless) unless the caller explicitly asked for jpg/jpeg.
-    png = out.suffix.lower() not in {".jpg", ".jpeg"}
+    if out.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
+        die("choose a .png, .jpg or .jpeg output")
+    png = out.suffix.lower() == ".png"
     saved = extract_one(video, args.timestamp, out, png=png)
     print(str(saved))
 
@@ -191,6 +166,7 @@ def main() -> "None":
     p_c.add_argument("--n", type=int, default=8, help="how many candidates (default 8)")
     p_c.add_argument("-o", "--out", default=None,
                      help="output dir (default: a _frames/ folder next to the video)")
+    add_frame_options(p_c)
 
     p_a = sub.add_parser("at", help="extract one full-res frame at a timestamp")
     p_a.add_argument("video", help="path to the reel export (mp4/mov), repo-relative ok")
@@ -199,7 +175,12 @@ def main() -> "None":
                      help="output PNG path (default: _frames/pick_<ts>.png next to the video)")
 
     args = parser.parse_args()
-    {"candidates": do_candidates, "at": do_at}[args.mode](args)
+    if getattr(args, "cache_dir", None):
+        args.cache_dir = PROJECT_ROOT / args.cache_dir
+    try:
+        {"candidates": do_candidates, "at": do_at}[args.mode](args)
+    except (OSError, ValueError) as exc:
+        die(str(exc))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # Reel Studio
 
-A full **talking-head Reel production pipeline** for Claude Code, packaged as a plugin. Install it,
+A **short-form video production pipeline** for Claude Code, packaged as a plugin. Install it,
 fill in one `brand.md` file, and a `reel-producer` subagent can script, cut, review, animate,
 thumbnail, fetch media for, and research short-form Reels for your account — following Mino Lee's
 Minimum Viable Editing Strategy (MVES) and a distilled hook/scripting/packaging doctrine.
@@ -12,14 +12,35 @@ It does the legwork. You review and post. It never posts anything itself.
 
 ---
 
+## Render locally
+
+Make an MP4 directly from a recording or a sequence of clips. In Claude Code, try
+`/reel-studio:reel-render Make a draft from take.mov, trim pauses and show me the cuts.`
+
+With Python 3.10+ and FFmpeg 5.1+ installed, you can also run these commands from
+the checkout. Local rendering and frame review need no API keys or Python packages.
+
+```bash
+python scripts/render.py take.mov --remove-silence --quality draft -o cut.mp4
+python scripts/review.py cut.mp4 --engine frames --max-edge 720 --board review.html
+python scripts/render.py take.mov --remove-silence --aspect 9:16,4:5,1:1,16:9 -o export.mp4
+```
+
+Open `review.html` beside the draft to jump to frames and export timestamped notes.
+Check the cut before the final command. For finer control, save a plan with
+`--dry-run`, adjust the kept spans and render with `--plan`.
+See the [local editing guide](scripts/README.md#render-a-video-locally) for
+montages, picture-in-picture, music, multilingual captions and repeat exports.
+
 ## What's inside
 
-**10 skills** (invoke with `/reel-studio:<name>` or let the `reel-producer` agent pick):
+**11 skills** (invoke with `/reel-studio:<name>` or let the `reel-producer` agent pick):
 
 | Skill | What it does |
 |---|---|
 | `reel-scripting` | Concept → hook → script → shot list, in your brand voice |
-| `reel-editing` | The MVES cutting SOP: kill dead space, b-roll cadence, captions, music. Drives Vyra; always writes a `build.md` |
+| `reel-editing` | Plans cuts, B-roll, captions and music and preserves decisions in `build.md` |
+| `reel-render` | Renders previews or final MP4s locally, including timed overlays, transitions and batch exports |
 | `reel-review` | Watches the rendered reel (Gemini native-video, or a keyless frame pass) and critiques it against the rubric |
 | `reel-animation` | Renders a short on-brand 9:16 explainer animation to fill a b-roll gap (HyperFrames) |
 | `create-thumbnail` | Makes the cover image: a clean face still + your series badge |
@@ -56,11 +77,13 @@ generic template. Spend ten minutes here.
 ### 3. Install the tooling the plugin can't bundle
 The skills call out to command-line tools. Install what you need for the skills you'll use:
 
-**Always needed for any video/audio skill — put on your PATH:**
-- `ffmpeg` + `ffprobe` — https://ffmpeg.org/download.html
-- `yt-dlp` — `pip install yt-dlp` (for `fetch-media`)
+**Video and audio tools**
 
-**Python deps:**
+Install [FFmpeg and ffprobe](https://ffmpeg.org/download.html) on your PATH.
+Use a build with libx264 and AAC. Caption burn-in also needs libass.
+
+**Optional Python dependencies**
+
 ```
 pip install -r "<plugin-dir>/scripts/requirements.txt"
 ```
@@ -81,10 +104,11 @@ reopen the shell):
 - `APIFY_TOKEN` — only `viral-research` needs this (Instagram scraping via Apify, ~$0.11–0.18/run
   inside the free credit). Personal token from https://console.apify.com.
 
-### 5. Vyra (optional — the editing "hands")
-`reel-editing` drives [Vyra](https://usevyra.com) (bundled as an MCP) to assemble the timeline. It
-needs your own Vyra account/auth. **Without Vyra**, the skills still produce a complete `build.md`
-edit-decision-list you (or CapCut, ~2 min) can execute by hand — nothing is blocked.
+### 5. Vyra (optional)
+
+For an active [Vyra](https://usevyra.com) project, connect its bundled MCP with
+your own account. For local footage, `reel-render` can export directly. In both
+cases `reel-editing` records the decisions in `build.md`.
 
 ---
 
@@ -94,6 +118,7 @@ Ask the `reel-producer` agent, or invoke a skill directly:
 ```
 > use the reel-producer agent to script a Day-1 reel about <topic>
 > /reel-studio:reel-editing   (once footage exists)
+> /reel-studio:reel-render Combine intro.mov and demo.mp4 with a short fade for Reels and YouTube
 > /reel-studio:viral-research @competitor1 @competitor2
 ```
 

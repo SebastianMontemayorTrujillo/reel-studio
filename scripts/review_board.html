@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src 'self' file: blob:">
+<title>Reel Studio · Review</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#f5f4f2;--muted:#aba9b6;--bg:#111115;--panel:#1b1b21;--border:#303037;--accent:#c5b2ff}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif}
+header,section,.row,.actions,form,footer,li,.bar{display:flex;align-items:center;gap:14px}
+header{padding:16px clamp(14px,3vw,54px);border-bottom:1px solid var(--border)}
+strong{font-size:17px;letter-spacing:-.7px;white-space:nowrap}
+.mark{width:30px;height:30px;flex:none}
+#file{font:13px ui-monospace,monospace;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:18px;border-left:1px solid var(--border)}
+button,textarea{font:inherit;color:inherit;border-radius:8px;border:1px solid var(--border);background:var(--panel)}
+button{font-size:13px;font-weight:600;cursor:pointer;padding:9px 14px;white-space:nowrap}
+button:hover:not(:disabled){filter:brightness(1.23);border-color:var(--accent)}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.55;cursor:default}
+#save,.actions button{margin-left:auto;background:var(--accent);color:#1a102e;border:0}
+main{margin:0 auto;padding:24px clamp(14px,3vw,54px);max-width:1660px}
+section{align-items:stretch;gap:24px}
+.stage{flex:1;min-width:0;text-align:center;background:#09090b;border-radius:12px;overflow:hidden;position:relative}
+video{display:block;width:100%;height:clamp(360px,60vh,800px);object-fit:contain}
+#missing{position:absolute;inset:0;background:var(--panel);padding:60px 20px}
+aside{width:clamp(300px,28vw,410px);display:flex;flex-direction:column;max-height:clamp(360px,60vh,800px)}
+h2{font-size:17px;letter-spacing:-.4px;margin:0;font-weight:600}
+small{font-size:12px;color:var(--muted)}
+form{display:block;background:var(--panel);border:1px solid var(--border);padding:12px;margin-top:16px;border-radius:12px}
+textarea{width:100%;border:none;padding:4px;resize:vertical;min-height:58px}
+.actions{margin-top:8px}
+time{font:13px ui-monospace,monospace;color:var(--accent)}
+#empty{color:var(--muted);margin:20px 0;font-size:13px}
+ul{margin:12px 0 0;padding:0;overflow:auto}
+li{border-bottom:1px solid var(--border);padding:14px 0;align-items:baseline;gap:10px;overflow-wrap:anywhere}
+li span{white-space:pre-line;flex:1;min-width:0}
+li button,.bar button{background:transparent;border:0;padding:4px;font:13px ui-monospace,monospace;color:var(--accent)}
+li button:last-child{font-size:18px;color:var(--muted)}
+.bar{margin:24px 0 12px;gap:10px}
+.bar button{font-size:19px;line-height:1;width:34px;border:1px solid var(--border);background:var(--panel)}
+.bar button:first-of-type{margin-left:auto}
+#strip{display:flex;gap:7px;overflow:auto;padding:4px 2px 12px;scrollbar-color:#41414b transparent}
+#strip button{border:2px solid transparent;padding:0;width:84px;flex:none;position:relative;overflow:hidden}
+#strip button[aria-current=true]{border-color:var(--accent);box-shadow:0 0 0 2px #7864b3}
+#strip img{width:100%;height:94px;display:block;object-fit:cover}
+#strip time{display:block;padding:5px;font-size:11px;color:var(--ink)}
+#strip .hook time{color:var(--accent)}
+#strip .flagged:after{content:"";position:absolute;right:6px;top:6px;width:9px;height:9px;background:#ffda87;border-radius:50%;box-shadow:0 0 3px #111}
+footer{justify-content:space-between;color:var(--muted);font-size:12px;flex-wrap:wrap}
+@media(max-width:760px){section{display:contents}main{display:flex;flex-direction:column;padding-top:12px}aside{order:2;width:100%;margin-top:18px;max-height:none}footer{order:3}video{height:47vh;min-height:240px}.bar{margin-top:12px}.bar small,#file{display:none}#strip button{width:68px}#strip img{height:65px}#strip time{font-size:10px;padding:4px 0}.stage{flex:auto}}
+</style>
+<header>
+<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#c5b2ff"/><path d="M9 8h8a6 6 0 0 1 3 11l4 5h-6l-5-8V24H9Z" fill="#1a102e"/><path d="M13 11v6l5-3Z" fill="#c5b2ff"/></svg>
+<strong>Reel Studio</strong><span id="file"></span>
+<button id="save" disabled>↓ &nbsp; Export notes</button>
+</header>
+<main>
+<section>
+<div class="stage">
+<video controls playsinline preload="metadata"></video>
+<div id="missing" hidden>Open the original video to restore playback.<p><input type="file" accept="video/*" aria-label="Choose local video"></p></div>
+</div>
+<aside>
+<div class="row"><h2>Review notes</h2><small id="count">0 notes</small></div>
+<form>
+<textarea required aria-label="Review note" placeholder="Leave a note at the playhead…" maxlength="4000"></textarea>
+<div class="actions"><time>00:00.00</time><button>Add note</button></div>
+</form>
+<p id="empty">Pause on a frame and add a note. Export your notes before closing this page.</p>
+<ul></ul>
+</aside>
+</section>
+<div class="bar"><h2>Frames</h2><small>Opening four seconds in lavender</small>
+<button id="prev" aria-label="Previous sample">←</button><button id="next" aria-label="Next sample">→</button></div>
+<div id="strip" aria-label="Sampled frames"></div>
+<footer><span>Space to play &nbsp; · &nbsp; ← → to step between samples</span><span>Notes stay in this tab until exported.</span></footer>
+</main>
+<script>
+const data = /*REEL_DATA*/;
+const $ = s => document.querySelector(s);
+const video = $('video'), field = $('textarea'), strip = $('#strip'), notes = [];
+const pad = n => String(n).padStart(2, '0');
+const clock = t => {
+  const cs = Math.round(t*100);
+  return pad(Math.floor(cs/6000))+':'+pad(Math.floor(cs/100)%60)+'.'+pad(cs%100);
+};
+$('#file').textContent = data.name;
+document.title = data.name+' · Reel Studio';
+video.onerror = () => { $('#missing').hidden = false; };
+video.onloadedmetadata = () => { $('#missing').hidden = true; };
+$('input').onchange = e => {
+  const file = e.target.files[0];
+  if (file) {
+    if (video.src.startsWith('blob:')) URL.revokeObjectURL(video.src);
+    video.src = URL.createObjectURL(file);
+  }
+};
+video.src = data.url;
+const sample = t => Math.max(0, data.stills.findLastIndex(([sec])=>sec<=t+0.0001));
+let current = -1, dirty = false;
+function update(){
+  $('.actions time').textContent = clock(video.currentTime);
+  const i = sample(video.currentTime);
+  if (i===current) return;
+  strip.children[current]?.removeAttribute('aria-current');
+  current = i;
+  const shot = strip.children[i];
+  shot.setAttribute('aria-current','true');
+  if (shot.offsetLeft-strip.offsetLeft < strip.scrollLeft ||
+      shot.offsetLeft-strip.offsetLeft+shot.offsetWidth > strip.scrollLeft+strip.clientWidth)
+    strip.scrollLeft = shot.offsetLeft-strip.offsetLeft-strip.clientWidth/2;
+}
+function seek(t){
+  video.pause();
+  video.currentTime = t;
+  update();
+}
+// The JPEG name is rounded down to a millisecond. Land just inside the frame.
+const sampleTime = sec => sec === 0 ? 0 : sec+0.001;
+data.stills.forEach(([sec, jpg]) => {
+  const btn=document.createElement('button'), img=new Image(), time=document.createElement('time');
+  img.src='data:image/jpeg;base64,'+jpg;
+  img.alt='';
+  time.textContent=clock(sec);
+  if (sec<4) btn.classList.add('hook');
+  btn.onclick=()=>seek(sampleTime(sec));
+  btn.append(img,time);
+  strip.append(btn);
+});
+video.poster=strip.querySelector('img').src;
+video.ontimeupdate=update;
+video.onseeked=update;
+update();
+const step = d => seek(sampleTime(data.stills[Math.min(data.stills.length-1, Math.max(0,current+d))][0]));
+$('#prev').onclick=()=>step(-1);
+$('#next').onclick=()=>step(1);
+document.onkeydown=e=>{
+  if (e.target.matches('textarea,input,video') || (e.key===' ' && e.target.matches('button')) || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (!['ArrowLeft','ArrowRight',' '].includes(e.key)) return;
+  e.preventDefault();
+  if (e.key===' ') video.paused ? video.play() : video.pause();
+  else step(e.key==='ArrowLeft'?-1:1);
+};
+function listNotes(){
+  dirty = true;
+  $('ul').replaceChildren();
+  $('#count').textContent=notes.length+(notes.length===1?' note':' notes');
+  $('#empty').hidden=!!notes.length;
+  $('#save').disabled=!notes.length;
+  for (const shot of strip.children) shot.classList.remove('flagged');
+  for (const note of notes) {
+    const row=document.createElement('li'), jump=document.createElement('button'),
+          text=document.createElement('span'), remove=document.createElement('button');
+    strip.children[sample(note.t)].classList.add('flagged');
+    jump.textContent=clock(note.t);
+    jump.onclick=()=>seek(note.t);
+    text.textContent=note.text;
+    remove.textContent='×';
+    remove.setAttribute('aria-label','Delete note at '+clock(note.t));
+    remove.onclick=()=>{notes.splice(notes.indexOf(note),1);listNotes();};
+    row.append(jump,text,remove);
+    $('ul').append(row);
+  }
+}
+field.onfocus=()=>video.pause();
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  if (!field.value.trim()) return;
+  notes.push({t:video.currentTime,text:field.value.trim()});
+  notes.sort((a,b)=>a.t-b.t);
+  field.value='';
+  listNotes();
+};
+$('#save').onclick=()=>{
+  const lines=['# Review of '+data.name,'', ...notes.map(n=>'- ['+clock(n.t)+'] '+n.text)];
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([lines.join('\n')+'\n'],{type:'text/markdown'}));
+  a.download='review-notes.md';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+  dirty=false;
+};
+window.onbeforeunload=e=>{
+  if ((dirty && notes.length)||field.value.trim()) {e.preventDefault(); e.returnValue='';}
+};
+</script>
+</html>

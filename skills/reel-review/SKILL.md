@@ -2,7 +2,7 @@
 name: reel-review
 description: >-
   Watch a RENDERED reel and critique it against the MVES rubric, then drive a
-  re-cut. Runs after reel-editing has produced an export. Uses Gemini native-video
+  re-cut. Runs after reel-editing or reel-render has produced an export. Uses Gemini native-video
   (the whole mp4, with audio + motion) or a local frame-extraction fallback, and
   writes a timestamped review.md. Use when a reel is exported and you want to know
   what to fix before it posts.
@@ -11,44 +11,49 @@ allowed-tools: Read, Glob, Grep, Write, Edit, Bash
 
 # Reel review (the closing feedback loop)
 
-This is the step that used to not exist: the agent scripts and cuts well but has always been
-**blind to the finished video** (see `reel-editing` step notes). This pass gives it eyes. Run it
-after `reel-editing` has produced a render, BEFORE anyone posts. It catches the highest-
-leverage failure (visuals fighting the hook in the first 4s) that no amount of good scripting
-prevents on its own.
+Review the finished video before posting, starting with how the first four seconds
+illustrate the hook. Read `brand.md` in the project root for voice, audience and positioning.
 
-**Read `brand.md` (your project root) first** for voice, audience, and positioning.
+## Getting the render
 
-## Getting the render (Vyra CAN export via its MCP)
-The reviewable artifact is the finished `.mp4`. Two ways to get it:
-- **Automated (preferred):** the Vyra MCP exports it. Call `exportProject` (returns a `renderId`) →
-  poll `getExportStatus(renderId)` until `status: "completed"` → it returns a **`downloadUrl`** → fetch
-  that URL to **`marketing/reels/<slug>/export.mp4`**. No manual Export click, no drag-and-drop.
-  **Caveat: the render runs client-side, so the Vyra tab must stay OPEN during export** (no clicking
-  needed — just leave it open). Your Bash is python-scoped, so download the URL with a
-  small python fetch (e.g. `urllib`), not curl.
-- **Fallback:** export from Vyra's UI (or CapCut) and drop the file at
-  `marketing/reels/<slug>/export.mp4`.
-
-Either way, `captureFrame` does NOT substitute for the render (it has misled us).
+- For a local edit, use the MP4 produced by `reel-render` or `scripts/render.py`.
+- For a Vyra project, call `exportProject`, poll `getExportStatus(renderId)` until
+  `status: "completed"` and download the returned `downloadUrl` with Python. Keep the
+  Vyra tab open during the client-side export.
+- A manual editor export also works. Use the creator's actual path or the conventional
+  `marketing/reels/<slug>/export.mp4`. Timeline snapshots can miss problems in the export.
 
 ## Run the review
+
+For a local pass, run the following command. It needs only FFmpeg and Python.
+
 ```bash
 python "${CLAUDE_PLUGIN_ROOT}/scripts/review.py" "marketing/reels/<slug>/export.mp4" \
-    --script "marketing/reels/<slug>/script.md" \
-    --out    "marketing/reels/<slug>/review.md"
+    --engine frames --max-edge 720
 ```
-`--script` lets the reviewer check each visual against the word being SAID at that moment. Two engines:
 
-- **`--engine gemini` (default) — the good one.** Uploads the whole mp4 (video + AUDIO + motion) to
-  Gemini and returns a timestamped critique. It judges pacing,
-  jarring cuts, and audio/visual sync a still frame cannot. Free at low volume (Gemini 2.5 Flash free
-  tier). Needs `GEMINI_API_KEY` in the env and `pip install google-genai`. If either is missing the
-  script says so and points you to the frames fallback — don't block, just fall back.
-- **`--engine frames` — the no-setup fallback.** Extracts stills (dense 4 fps for 0-8s, the hook;
-  1 fps after) into a temp dir and prints an ordered `[mm:ss] -> path` manifest. **You then `Read`
-  each frame in order** (Read renders images), check it against the script line at that timestamp,
-  and write `review.md` yourself against the rubric below. No key, no dep beyond ffmpeg.
+The command samples up to four stills per second for the first eight seconds and one per
+second afterwards. **Read the frames in timestamp order**, compare them with `script.md`,
+then write the critique in `review.md`. The command itself prints a frame manifest.
+Omit `--max-edge` for full resolution when checking small type. For repeated passes,
+`--cache-dir "marketing/reels/<slug>/_frames/cache"` keeps verified JPEGs on disk.
+Keep this folder private and outside version control. Report that audio, continuous motion
+and exact A/V sync need playback review.
+
+For a local review with the creator, add `--board marketing/reels/<slug>/review.html`.
+Open the HTML beside the MP4 in a current browser. Click a sample to seek, pause
+to add notes, then export the Markdown file before closing. The page contains
+embedded stills and references the local video. Treat both as private.
+
+For a full audiovisual critique, use Gemini when the creator permits uploading the video
+and the supplied script to Google. The CLI defaults to this engine. It needs
+`GEMINI_API_KEY` and `google-genai`. If unavailable, use the local pass above.
+
+```bash
+python "${CLAUDE_PLUGIN_ROOT}/scripts/review.py" "marketing/reels/<slug>/export.mp4" \
+    --engine gemini --script "marketing/reels/<slug>/script.md" \
+    --out "marketing/reels/<slug>/review.md"
+```
 
 ## The rubric (grade in this order — pacing > b-roll > captions > effects)
 The `gemini` engine already grades against this (it's baked into `review.py`). For the `frames`
@@ -97,11 +102,7 @@ future reel, not just this one. Four steps:
    to `reel-scripting`, edit rules to `reel-editing`.
 
 ## Close the loop
-If RE-CUT NEEDED: hand the re-cut list back to `reel-editing` → amend `build.md` → re-assemble in the
-open Vyra project → **re-export via `exportProject`/`getExportStatus`** → re-review. Repeat until the
-verdict is POST AS-IS. Because the render is now MCP-exportable, a full round (edit → export → review →
-re-cut) can run agent-driven while the Vyra tab just stays open — but **gate it round-by-
-round, not unattended**: Vyra edits are error-prone (timeouts, track corruption) and some fixes need
-assets that don't exist (a gym clip, a CTA card), so surface each round for a glance. **Final visual
-judgment and posting stay with the creator** — you produce the critique and the re-cut, the creator
-approves and posts (never auto-post; that's policy).
+If the reel needs another cut, update `build.md` with the proposed changes and show
+the creator what would change. Re-export using the same workflow that made the first
+cut, then review the new file. Keep the creator in the loop each round. They make the
+final judgment and handle posting.
