@@ -101,3 +101,21 @@ full and range FFmpeg renders, metadata and decoded-output checks, a controlled
 benchmark, and a clean Git diff review. Report supported operations and known
 limitations. Keep project output and test fixtures outside the source tree,
 apart from the small original sample used by the editor.
+
+## Decisions after the design review
+
+1. AC-07 compares the same saved `keep` plan against the merged renderer at
+   c59149f. A direct positional trim is a useful control, not the baseline.
+2. Shorts preserve the phase of the edited soundtrack and the section of the
+   music envelope at the selection. A new fade belongs to a separate edit.
+   Preserve captions and overlays across the boundary by trimming the composite
+   on the exact path. A fast path is acceptable only where timing is equivalent.
+3. The visual release includes one local music bed with level adjustment,
+   timed text entry and correction, plus a reusable list of named shorts.
+   Keep full script transcription available through the existing local command.
+   Expose the same cut plan to the plugin. Render a draft to check the mix.
+4. Short selections use the original edited clock. After structure changes, flag
+   them for explicit review or remove with an undoable action. Never silently
+   publish a different passage. Reject out-of-bounds cues until corrected.
+5. The creator delegated the remaining design and execution details. Work on a
+   separate branch. Land this new scope in a reviewable pull request.
