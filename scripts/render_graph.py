@@ -123,10 +123,11 @@ def soundtrack(g, plan, timeline, tracks, idx):
     voice = join(g, tracks, plan, timeline, audio=True) if tracks else None
     if "music" not in plan:
         return voice
-    duration = timeline.frames / FPS
+    frames = plan.get("_full_frames", timeline.frames)
+    duration = frames / FPS
     fade = min(0.6, duration / 3)
     bed = g.add(f"[{idx}:a:0]", "aresample=48000,aformat=channel_layouts=stereo,"
-                f"atrim=end_sample={timeline.frames*SAMPLES},asetpts=N/SR/TB,"
+                f"atrim=end_sample={frames*SAMPLES},asetpts=N/SR/TB,"
                 f"volume={plan['music_db']}dB,afade=t=out:st={duration-fade:.6f}:d={fade:.6f}")
     if voice:
         return g.add(voice + bed, "amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.96:latency=1")
@@ -168,7 +169,12 @@ def picture(g, plan, timeline, sources, w, h, captions):
         # libass expresses sizes and margins in script units (288 high).
         size = 13 if h > w else 18
         style = f"Bold=1,FontSize={size},Outline=1,Shadow=0,Alignment=2,MarginV=55"
-        edited = g.add(edited, f"subtitles={captions}:force_style='{style}'")
+        subtitles = f"subtitles={captions}:force_style='{style}'"
+        if "_full_frames" in plan:
+            # Hard cuts already have a 1/FPS time base. Let libass see the
+            # original frame number, then restore zero-based output time.
+            subtitles = f"setpts=PTS+{plan['range_frames'][0]},{subtitles},setpts=PTS-STARTPTS"
+        edited = g.add(edited, subtitles)
     return g.add(edited, f"fps={FPS},format=yuv420p")
 
 
@@ -213,7 +219,11 @@ def command(plan, timeline, outputs, scratch):
         shutil.copyfile(plan["captions"], scratch / captions)
     audio = soundtrack(g, plan, timeline, voices, idx)
     start, end = plan.get("_range", (0, timeline.frames))
-    if audio and plan.get("_range"):
+    # A music-only bed can keep its original loop and fade while picture seeks.
+    full_bed = "music" in plan and "_full_frames" in plan
+    if full_bed:
+        start, end = plan["range_frames"]
+    if audio and (plan.get("_range") or full_bed):
         audio = g.add(audio, f"atrim=start_sample={start*SAMPLES}:end_sample={end*SAMPLES},asetpts=PTS-STARTPTS")
     tracks = g.split(audio, len(outputs), audio=True) if audio else None
     cmd += ["-filter_complex_script", "filters.txt"]

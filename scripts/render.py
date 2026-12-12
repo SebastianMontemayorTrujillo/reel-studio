@@ -98,7 +98,8 @@ def select_range(plan, timeline):
     start, end = plan.get("range_frames", (0, timeline.frames))
     if start == 0 and end == timeline.frames:
         return plan, timeline
-    if (timeline.overlap or timeline.layers or "music" in plan or "captions" in plan
+    # Preserve limiter history when mixing a voice track with a music bed.
+    if (timeline.overlap or timeline.layers or ("music" in plan and timeline.audio)
             or any(clip.get("speed", 1) != 1 for clip in plan["clips"])):
         return {**plan, "_range": (start, end)}, timeline
 
@@ -116,7 +117,10 @@ def select_range(plan, timeline):
         if spans:
             clips.append(clip)
             segments.append(replace(segment, spans=spans, frames=sum(b - a for a, b in spans)))
-    return {**plan, "clips": clips}, replace(timeline, segments=segments, frames=end - start)
+    # Burn captions and fade music on the original timeline even when the
+    # picture has already been trimmed to the selected frames.
+    selected = {**plan, "clips": clips, "_full_frames": timeline.frames}
+    return selected, replace(timeline, segments=segments, frames=end - start)
 
 
 def prepare_output(plan):

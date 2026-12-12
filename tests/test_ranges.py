@@ -22,6 +22,26 @@ def ffmpeg(*args):
 
 
 class RangeTests(unittest.TestCase):
+    def test_captions_and_unmixed_music_prune_clips_but_voice_mix_does_not(self):
+        for speech, music in ((True, False), (False, True), (True, True)):
+            with self.subTest(speech=speech, music=music):
+                plan = {"clips": [{"file": "unused.mp4"}, {"file": "long.mov"}],
+                        "captions": "text.srt", "overlays": [], "quality": "draft",
+                        "range_frames": [4800, 4890]}
+                if music:
+                    plan.update(music="bed.wav", music_db=-6)
+                timeline = Timeline([Segment(0, 1, [(0, 30)], 30, speech),
+                                     Segment(0, 180, [(0, 5400)], 5400, False)],
+                                    [], 5430, 0, speech)
+                selected, result = render.select_range(plan, timeline)
+                if speech and music:
+                    self.assertIs(result, timeline)
+                    self.assertEqual(selected["_range"], (4800, 4890))
+                else:
+                    self.assertEqual(result.frames, 90)
+                    self.assertEqual(selected["clips"], plan["clips"][1:])
+                    self.assertEqual(result.segments[0].spans, [(4770, 4860)])
+
     def test_late_selection_prunes_sources_and_bounds_decode_on_original_seek_grid(self):
         plan = {"clips": [{"file": "unused.mp4"}, {"file": "long.mov"}],
                 "overlays": [], "quality": "draft", "range_frames": [4834, 4924]}
@@ -112,15 +132,25 @@ class RangeMediaTests(unittest.TestCase):
         (self.root / "cue.srt").write_text(
             "1\n00:00:00,400 --> 00:00:00,700\nFIRST LINE\n\n"
             "2\n00:00:01,200 --> 00:00:01,700\nNEXT LINE\n", encoding="utf-8")
-        short = self.compare("cues", {"clips": [{"file": "talk.mov", "mute": True}],
-                                     "overlays": [{"file": "talk.mov", "start": 1, "at": 0.8,
-                                                   "duration": 0.2}],
-                                     "music": "talk.mov", "music_db": -6, "captions": "cue.srt"})
-        # White glyphs contribute green over red and blue. Both cues cross an endpoint.
-        pixels = ffmpeg("-i", short, "-vf", "scale=180:180", "-pix_fmt", "rgb24", "-f", "rawvideo", "-")
-        stride = 180*180*3
-        visible = [i for i in range(30) if max(pixels[i*stride+1:(i+1)*stride:3]) > 128]
-        self.assertEqual(visible, [*range(6), *range(21, 30)])
+        ffmpeg("-f", "lavfi", "-i", "sine=f=443:d=0.37", self.root / "bed.wav")
+        for name in ("voice", "music", "overlay"):
+            with self.subTest(name=name):
+                plan = {"clips": [{"file": "talk.mov", "end": 1},
+                                  {"file": "talk.mov", "start": 1, "end": 1.7}],
+                        "captions": "cue.srt"}
+                if name != "voice":
+                    plan.update(music="bed.wav", music_db=-6)
+                    for clip in plan["clips"]:
+                        clip["mute"] = True
+                if name == "overlay":
+                    plan["overlays"] = [{"file": "talk.mov", "start": 1, "at": 0.8, "duration": 0.2}]
+                short = self.compare(name, plan)
+                # White glyphs contribute green over red and blue. Both cues cross an endpoint.
+                pixels = ffmpeg("-i", short, "-vf", "scale=180:180", "-pix_fmt", "rgb24",
+                                "-f", "rawvideo", "-")
+                stride = 180*180*3
+                visible = [i for i in range(30) if max(pixels[i*stride+1:(i+1)*stride:3]) > 128]
+                self.assertEqual(visible, [*range(6), *range(21, 30)])
 
     def test_keep_intersections_and_muted_tail(self):
         plan = {"clips": [{"file": "talk.mov", "keep": [[0, 0.6], [1.2, 1.8]]},
