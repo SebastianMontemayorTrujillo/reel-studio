@@ -35,6 +35,16 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(self.inputs([(0, 300 * FPS)]), [(0.125, 300)])
         self.assertEqual(len(self.inputs([(i, i + 42) for i in range(0, 9000, 60)])), 1)
 
+    def test_unreliable_or_low_rates_use_continuous_input(self):
+        plan = {"clips": [{"file": "source.mp4", "keep": [[11, 12]]}],
+                "overlays": [], "transition": "cut"}
+        for average, nominal in [(None, "30/1"), ("30/1", None), ("0/0", "0/0"),
+                                 ("4/1", "4/1"), ("24/1", "30/1")]:
+            video = {"avg_frame_rate": average, "r_frame_rate": nominal}
+            with self.subTest(video=video), patch("render_plan.probe", return_value=(video, None, 20)):
+                seg, = prepare(plan).segments
+                self.assertEqual(render_graph.windows(seg, 7), [seg])
+
     def test_largest_gaps_first_with_budget_shared_across_clips(self):
         spans = [(i, i + FPS) for i in range(0, 5400, 450)] + [(8900, 9000)]
         for audio in (False, True):
@@ -87,6 +97,18 @@ class SparseRenderTests(unittest.TestCase):
         with patch.object(render_graph, "windows", side_effect=lambda seg, budget: [seg]):
             continuous = decode(len(clips) + len(plan["overlays"]) + int("music" in plan))
         self.assertEqual(decode(inputs), continuous)
+
+    def test_late_keep_preserves_held_frames(self):
+        # Both recordings hold a frame from before the proposed seek at 9s.
+        for name, rate, effect in [("variable", "30", "select='not(between(t,8,11))'"),
+                                   ("slow", "1/2", "null")]:
+            with self.subTest(name=name):
+                video = str(self.root / f"{name}.mp4")
+                subprocess.run([
+                    "ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=s=96x96:r={rate}:d=16",
+                    "-vf", effect, "-fps_mode", "vfr", "-c:v", "libx264", "-threads:v", "2", video,
+                ], check=True, timeout=30)
+                self.compare([{"file": video, "keep": [[9.6, 11.3]]}], 1)
 
     def test_delayed_audio_and_silent_tail_at_non_unit_speed(self):
         self.compare([{"file": self.delayed, "start": 0.12345, "speed": 1.25,

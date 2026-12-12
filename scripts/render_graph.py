@@ -38,7 +38,7 @@ class Graph:
 def windows(segment, budget):
     """Spend a bounded number of extra inputs on the largest gaps in this clip."""
     spans = segment.spans
-    if spans == [(0, round(segment.length * FPS))] or (segment.audio and not budget):
+    if not segment.sparse or spans == [(0, round(segment.length * FPS))] or (segment.audio and not budget):
         return [segment]
     # Reserve an input for continuous audio when seeking the picture.
     budget -= int(segment.audio)

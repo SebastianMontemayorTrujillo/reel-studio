@@ -5,6 +5,7 @@ import math
 import os
 import subprocess
 from dataclasses import dataclass
+from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
 
@@ -132,6 +133,14 @@ def probe(path):
     return video, audio, duration
 
 
+def supports_sparse_seeks(video):
+    # A held frame can begin before the preroll on variable or low-rate video.
+    try:
+        return Fraction(video.get("avg_frame_rate")) == Fraction(video.get("r_frame_rate")) >= 5
+    except (TypeError, ValueError, ZeroDivisionError):
+        return False
+
+
 @dataclass
 class Segment:
     start: float
@@ -139,6 +148,7 @@ class Segment:
     spans: list
     frames: int
     audio: bool
+    sparse: bool = True
 
 
 @dataclass
@@ -199,7 +209,8 @@ def prepare(plan):
         frames = round(sum(b - a for a, b in spans) / item.get("speed", 1))
         if frames < 1:
             raise ValueError("Clip shorter than a frame at the selected speed")
-        return Segment(start, end - start, spans, frames, bool(audio and not item.get("mute")))
+        return Segment(start, end - start, spans, frames, bool(audio and not item.get("mute")),
+                       sparse=supports_sparse_seeks(video))
 
     clips = [segment(item) for item in plan["clips"]]
     overlap = 0
