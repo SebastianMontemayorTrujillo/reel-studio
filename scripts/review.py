@@ -16,9 +16,8 @@ Two engines behind one CLI (mirrors ytdl.py / transcribe.py / silences.py — de
                       sparse after) into a temp dir and print an ordered timestamped manifest.
                       The AGENT then Reads those images and writes the critique itself.
 
-The reviewable artifact is the EXPORTED file: Vyra keeps renders in its cloud with no export
-API, so you drop the final render at marketing/reels/<slug>/export.mp4 (or pass a
-path) before this runs.
+Pass the actual local render from render.py, the Vyra MCP export download, or an
+editor export. The conventional path is marketing/reels/<slug>/export.mp4.
 
 Usage (run from your project root):
   python scripts/review.py "marketing/reels/<slug>/export.mp4" \
@@ -32,13 +31,17 @@ Prereqs: ffmpeg on PATH (both engines). Gemini engine also: GEMINI_API_KEY + goo
 """
 
 import argparse
+import base64
+import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+from urllib.parse import quote
+
+from frame_sampler import add_frame_options, sample_frames
 
 # Output/anchor root: $REEL_STUDIO_ROOT if set, else the current working directory (your project).
 PROJECT_ROOT = Path(os.environ.get("REEL_STUDIO_ROOT") or Path.cwd()).resolve()
@@ -94,9 +97,8 @@ def die(msg: str, code: int = 1) -> "None":
 
 
 def mmss(seconds: float) -> str:
-    m = int(seconds // 60)
-    s = seconds - m * 60
-    return f"{m:02d}:{s:05.2f}"
+    minutes, ticks = divmod(round(seconds * 100), 6000)
+    return f"{minutes:02d}:{ticks / 100:05.2f}"
 
 
 def build_prompt(script_path: "Path | None") -> str:
@@ -142,42 +144,43 @@ def run_gemini(src: Path, prompt: str, model: str) -> str:
     return resp.text or "(Gemini returned no text.)"
 
 
-def run_frames(src: Path) -> str:
-    """Extract stills (dense 0-8s, sparse after) into a temp dir; return an ordered manifest.
+def write_board(dest, src, frames):
+    """Portable thumbnails and local playback. No server or network requests."""
+    try:
+        video = quote(Path(os.path.relpath(src, dest.parent)).as_posix())
+    except ValueError:  # Windows paths on different drives
+        video = src.as_uri()
+    data = {
+        "name": src.name, "url": video,
+        "stills": [[ts, base64.b64encode(p.read_bytes()).decode("ascii")] for ts, p in frames],
+    }
+    template = Path(__file__).with_name("review_board.html").read_text(encoding="utf-8")
+    # Prevent filenames containing HTML from breaking out of the script element.
+    payload = json.dumps(data).replace("<", r"\u003c")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        page = Path(tmp) / "board.html"
+        page.write_text(template.replace("/*REEL_DATA*/", payload), encoding="utf-8")
+        page.replace(dest)
+    print(f"# review board: {dest}", file=sys.stderr)
 
-    Prints the manifest for the AGENT to Read each frame and write the critique itself.
-    """
-    out_dir = Path(tempfile.mkdtemp(prefix="reel-review-"))
-    hook_fps, body_fps, hook_secs = 4, 1, 8
 
-    # Pass 1: the hook window (0-8s) at 4 fps - the highest-leverage frames.
-    subprocess.run(
-        ["ffmpeg", "-hide_banner", "-nostats", "-loglevel", "error",
-         "-i", str(src), "-t", str(hook_secs), "-vf", f"fps={hook_fps}",
-         "-qscale:v", "3", str(out_dir / "hook_%03d.jpg")],
-        check=True,
-    )
-    # Pass 2: the rest of the reel at 1 fps.
-    subprocess.run(
-        ["ffmpeg", "-hide_banner", "-nostats", "-loglevel", "error",
-         "-ss", str(hook_secs), "-i", str(src), "-vf", f"fps={body_fps}",
-         "-qscale:v", "3", str(out_dir / "body_%03d.jpg")],
-        check=True,
-    )
-
-    frames = []  # (timestamp_seconds, path)
-    for p in sorted(out_dir.glob("hook_*.jpg")):
-        n = int(p.stem.split("_")[1])
-        frames.append(((n - 1) / hook_fps, p))
-    for p in sorted(out_dir.glob("body_*.jpg")):
-        n = int(p.stem.split("_")[1])
-        frames.append((hook_secs + (n - 1) / body_fps, p))
-    frames.sort(key=lambda f: f[0])
-
+def run_frames(src: Path, *, max_edge=None, cache_dir=None, board=None) -> str:
+    """Sample the opening and body in one decode. Keep the returned JPEGs for review."""
+    out_dir = None if cache_dir else Path(tempfile.mkdtemp(prefix="reel-review-"))
+    try:
+        frames = sample_frames(src, out_dir, max_edge=max_edge, cache_dir=cache_dir)
+        if board:
+            write_board(board, src, frames)
+    except (ValueError, OSError):
+        if out_dir:
+            shutil.rmtree(out_dir, ignore_errors=True)
+        raise
+    out_dir = frames[0][1].parent
     lines = [
         f"# frames - {src.name}",
         f"# {len(frames)} stills in {out_dir}",
-        f"# dense {hook_fps}fps for 0-{hook_secs}s (the hook), then {body_fps}fps.",
+        "# dense 4fps for 0-8s (the hook), then 1fps.",
         "# Read each frame IN ORDER, check the visual against the script line at that timestamp,",
         "# and write the critique to review.md against the reel-review rubric.",
         "",
@@ -199,13 +202,17 @@ def main() -> "None":
     parser.add_argument("--model", default="gemini-2.5-flash",
                         help="Gemini model (default gemini-2.5-flash)")
     parser.add_argument("--out", help="also write the output to this path (e.g. .../review.md)")
+    parser.add_argument("--board", help="also write an offline .html player with timestamped notes")
+    add_frame_options(parser)
     args = parser.parse_args()
+    if args.engine != "frames" and (args.max_edge or args.cache_dir or args.board):
+        parser.error("--max-edge, --cache-dir and --board require --engine frames")
 
     src = Path(args.video)
     if not src.is_absolute():
         src = (PROJECT_ROOT / src).resolve()
-    if not src.exists():
-        die(f"reel not found: {src}. Export the render from Vyra/CapCut and drop it there first.")
+    if not src.is_file():
+        die(f"reel not found: {src}. Provide the local video or download the editor export first.")
     if not shutil.which("ffmpeg"):
         die("ffmpeg is not on PATH.")
 
@@ -217,16 +224,27 @@ def main() -> "None":
         if not script_path.exists():
             die(f"script not found: {script_path}")
 
+    if args.out:
+        out_path = (PROJECT_ROOT / args.out).resolve()
+        if out_path == src.resolve() or (script_path and out_path == script_path.resolve()):
+            die("choose a review output separate from the video and script")
+        if out_path.exists() and out_path.stat().st_nlink > 1:
+            die("refusing to overwrite a shared file")
     if args.engine == "gemini":
         output = run_gemini(src, build_prompt(script_path), args.model)
     else:
-        output = run_frames(src)
+        board = (PROJECT_ROOT / args.board).resolve() if args.board else None
+        if board and (board.suffix.lower() != ".html" or board in (src, script_path)
+                      or (args.out and board == out_path)):
+            die("choose a separate .html path for the review board")
+        cache_dir = PROJECT_ROOT / args.cache_dir if args.cache_dir else None
+        try:
+            output = run_frames(src, max_edge=args.max_edge, cache_dir=cache_dir, board=board)
+        except (ValueError, OSError) as exc:
+            die(str(exc))
 
     print(output)
     if args.out:
-        out_path = Path(args.out)
-        if not out_path.is_absolute():
-            out_path = (PROJECT_ROOT / out_path).resolve()
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(output + "\n", encoding="utf-8")
         print(f"\n# wrote {out_path}", file=sys.stderr)

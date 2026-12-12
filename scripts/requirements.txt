@@ -1,10 +1,11 @@
 # reel-studio — Python dependencies for the pipeline scripts.
 #   pip install -r scripts/requirements.txt
 #
-# Most scripts use only the Python standard library. These three cover the
+# Most scripts use only the Python standard library. The following cover the
 # skills that need more:
 
 faster-whisper>=1.0        # transcribe.py — local speech-to-text for unscripted takes
+av>=11,<19                 # PyAV 19 removed metadata_errors, still used by faster-whisper 1.2.1
 google-genai>=0.3          # review.py (gemini engine) — native-video reel critique. Optional:
                            #   review.py --engine frames needs neither this nor a key.
 yt-dlp>=2024.1             # fetch-media (ytdl.py) + viral-research fallback download

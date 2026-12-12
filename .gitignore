@@ -16,3 +16,12 @@ renders/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local footage, derived media and review caches
+.reel-cache/
+_frames/
+.render-*/
+*.mp4.render.json
+/marketing/assets/
+/marketing/reels/**/*.mp4
+/marketing/reels/**/*.html

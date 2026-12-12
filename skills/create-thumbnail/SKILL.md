@@ -46,11 +46,15 @@ label anywhere. Always prefer the raw source.
    of `reel-editing`, you already know which clip it was. **Only** if no raw take exists, fall back to
    the captioned `export.mp4` and read *Fallback* below.
 2. **Grab candidate faces** and pick the best:
-   `python "${CLAUDE_PLUGIN_ROOT}/scripts/grab-frame.py" candidates "<raw-take>.MOV" --n 8`
+   `python "${CLAUDE_PLUGIN_ROOT}/scripts/grab-frame.py" candidates "<raw-take>.MOV" --n 8 --max-edge 720`
    (writes JPEGs next to the clip in `_frames/`, or pass `-o <dir>`). **Read the candidates** — you have
    image eyes — and choose the most expressive, in-focus face: eyes open, engaged, mid-word or looking
    just off-camera reads great; skip blinks, blur, tongue-out, and looking-straight-down frames.
-3. **Extract it full-res** into the cover card's assets:
+   For repeated passes, add `--cache-dir "marketing/reels/<slug>/_frames/cache"` to reuse verified
+   JPEGs. This stores private stills locally. Keep the cache out of version control.
+   Very short takes may yield fewer than eight distinct frames.
+3. **Extract it full-res** using the exact seconds printed for the candidate. The filename
+   rounds to whole seconds. Put the image in the cover card's assets.
    `python "${CLAUDE_PLUGIN_ROOT}/scripts/grab-frame.py" at "<raw-take>.MOV" <ts> -o marketing/animations/<slug>/cover/_assets/face.png`
    (the folder is created for you).
 4. **Scaffold the card** (copy, don't edit the template in place):

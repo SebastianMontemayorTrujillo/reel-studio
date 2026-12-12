@@ -1,0 +1,29 @@
+{
+  "quality": "draft",
+  "aspect": "9:16,1:1",
+  "clips": [
+    {
+      "file": "marketing/assets/talking-head/intro.mov",
+      "keep": [[0.4, 2.6], [3.2, 6.0]],
+      "focus": 0.55
+    },
+    {
+      "file": "marketing/assets/b-roll/demo.mp4",
+      "start": 0.2,
+      "end": 4.2,
+      "speed": 1.25,
+      "fit": "blur",
+      "mute": true
+    }
+  ],
+  "transition": "fade",
+  "transition_seconds": 0.3,
+  "overlays": [
+    {
+      "file": "marketing/assets/b-roll/detail.mp4",
+      "layout": "inset",
+      "at": 3.0,
+      "duration": 1.2
+    }
+  ]
+}
