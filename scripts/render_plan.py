@@ -17,7 +17,8 @@ TRANSITIONS = ("cut", "fade", "wipeleft", "slideleft")
 LOOKS = ("original", "mono", "warm", "vivid")
 FITS = ("cover", "blur")
 CLIP = {"start", "end", "fit", "focus", "speed", "mute", "remove_silence", "look"}
-GLOBAL = {"aspect", "quality", "transition", "transition_seconds", "music", "music_db", "captions"}
+GLOBAL = {"aspect", "quality", "transition", "transition_seconds", "music", "music_db",
+          "captions", "range_frames"}
 
 
 def fields(obj, allowed, where):
@@ -69,6 +70,11 @@ def load_plan(args):
     choice(plan["transition"], "transition", TRANSITIONS)
     number(plan["transition_seconds"], "transition_seconds", 1 / FPS, 5)
     number(plan["music_db"], "music_db", -80, 0)
+    if "range_frames" in plan:
+        bounds = plan["range_frames"]
+        if (not isinstance(bounds, list) or len(bounds) != 2
+                or any(type(value) is not int for value in bounds) or not 0 <= bounds[0] < bounds[1]):
+            raise ValueError("range_frames must be two whole frames with 0 <= start < end")
     if not isinstance(plan["aspect"], str):
         raise ValueError("aspect must be a comma-separated string")
     ratios = [choice(r.strip(), "aspect", SIZES) for r in plan["aspect"].split(",")]
@@ -148,6 +154,14 @@ def keep_frames(pairs, start, end):
     """Quantize both tracks once. A video frame is exactly 1,600 stereo samples."""
     if not isinstance(pairs, list):
         raise ValueError("keep must be a list of [start, end] pairs")
+    offset = round(start * FPS)
+
+    def boundary(value):
+        # A frame-aligned trim must not change which way a half-frame tie rounds.
+        if start == offset / FPS:
+            return round(value * FPS) - offset
+        return round((value - start) * FPS)
+
     previous = 0
     spans = []
     for pair in pairs:
@@ -157,8 +171,8 @@ def keep_frames(pairs, start, end):
         if left < previous or right <= left:
             raise ValueError("keep spans must be ordered, positive and non-overlapping")
         previous = right
-        first = round((max(left, start) - start) * FPS)
-        last = round((min(right, end) - start) * FPS)
+        first = boundary(max(left, start))
+        last = boundary(min(right, end))
         if last > first:
             spans.append((first, last))
     if not spans:
