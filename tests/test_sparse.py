@@ -38,9 +38,14 @@ class WindowTests(unittest.TestCase):
     def test_unreliable_or_low_rates_use_continuous_input(self):
         plan = {"clips": [{"file": "source.mp4", "keep": [[11, 12]]}],
                 "overlays": [], "transition": "cut"}
-        for average, nominal in [(None, "30/1"), ("30/1", None), ("0/0", "0/0"),
-                                 ("4/1", "4/1"), ("24/1", "30/1")]:
-            video = {"avg_frame_rate": average, "r_frame_rate": nominal}
+        metadata = {"avg_frame_rate": "30/1", "r_frame_rate": "30/1",
+                    "nb_frames": "600", "duration": "20.000000"}
+        for invalid in [{"avg_frame_rate": None}, {"r_frame_rate": None}, {"avg_frame_rate": "0/0"},
+                        {"avg_frame_rate": "4/1", "r_frame_rate": "4/1", "nb_frames": "80"},
+                        {"avg_frame_rate": "24/1", "nb_frames": "480"},
+                        {"nb_frames": None}, {"duration": None}, {"nb_frames": "N/A"},
+                        {"nb_frames": "599"}, {"duration": "19.98"}]:
+            video = {**metadata, **invalid}
             with self.subTest(video=video), patch("render_plan.probe", return_value=(video, None, 20)):
                 seg, = prepare(plan).segments
                 self.assertEqual(render_graph.windows(seg, 7), [seg])
@@ -99,11 +104,13 @@ class SparseRenderTests(unittest.TestCase):
         self.assertEqual(decode(inputs), continuous)
 
     def test_late_keep_preserves_held_frames(self):
-        # Both recordings hold a frame from before the proposed seek at 9s.
-        for name, rate, effect in [("variable", "30", "select='not(between(t,8,11))'"),
-                                   ("slow", "1/2", "null")]:
+        # Each source holds a frame from before the proposed seek at 9s.
+        # Matroska can report 30 fps for both rates despite the three-second gap.
+        gap = "select='not(between(t,8,11))'"
+        for name, rate, effect in [("variable.mp4", "30", gap), ("variable.mkv", "30", gap),
+                                   ("slow.mp4", "1/2", "null")]:
             with self.subTest(name=name):
-                video = str(self.root / f"{name}.mp4")
+                video = str(self.root / name)
                 subprocess.run([
                     "ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=s=96x96:r={rate}:d=16",
                     "-vf", effect, "-fps_mode", "vfr", "-c:v", "libx264", "-threads:v", "2", video,

@@ -136,8 +136,14 @@ def probe(path):
 def supports_sparse_seeks(video):
     # A held frame can begin before the preroll on variable or low-rate video.
     try:
-        return Fraction(video.get("avg_frame_rate")) == Fraction(video.get("r_frame_rate")) >= 5
-    except (TypeError, ValueError, ZeroDivisionError):
+        rate = Fraction(video.get("r_frame_rate"))
+        count = int(video.get("nb_frames"))
+        duration = Fraction(video.get("duration"))
+        # FFprobe rounds stream duration to microseconds. Require the stream's
+        # own count and clock, as containers may report nominal rates for VFR.
+        return (rate >= 5 and rate == Fraction(video.get("avg_frame_rate"))
+                and count > 0 and duration > 0 and abs(count / rate - duration) <= Fraction(1, 1_000_000))
+    except (TypeError, ValueError, ZeroDivisionError, OverflowError):
         return False
 
 
