@@ -1,16 +1,29 @@
 # Reel Studio
 
-A **short-form video production pipeline** for Claude Code, packaged as a plugin. Install it,
-fill in one `brand.md` file, and a `reel-producer` subagent can script, cut, review, animate,
-thumbnail, fetch media for, and research short-form Reels for your account — following Mino Lee's
-Minimum Viable Editing Strategy (MVES) and a distilled hook/scripting/packaging doctrine.
+Edit a full video and save the best moments as shorts in one local project.
+Trim and rearrange clips, search subtitles, reframe the picture and export
+several sizes together. The visual editor works offline. The optional Claude
+Code plugin adds scripting, research, review and production tools.
 
-It does the legwork. You review and post. It never posts anything itself.
+![Reel Studio on the bundled harbor project](docs/studio.png)
 
-> This is a genericized template. The *method* ships in the skills; the *brand* (your voice,
-> audience, positioning, look) is yours to set in `brand.md`.
+## Open the editor
 
----
+Install Python 3.10+ and FFmpeg 5.1+ with ffprobe, libx264, AAC and libass.
+From this folder, run the first command to try the bundled ten-second example.
+Use the second command for your own footage.
+
+```bash
+python scripts/studio.py
+python scripts/studio.py interview.mp4 closeup.mp4 --project .reel-studio/interview
+```
+
+Open the private URL printed in the terminal. Keep the terminal open while
+editing. Press **Space** to play, **S** to split, **I** and **O** to mark a
+passage, then **Create short**. Export a vertical draft to check the crop.
+Run the same command again to resume. Browser imports are local copies.
+
+[Editor guide](docs/studio.md) · [Performance results and roadmap](tasks/plan.md) · [Implementation plan](docs/superpowers/plans/2026-12-12-studio.md)
 
 ## Render locally
 
@@ -32,7 +45,13 @@ Check the cut before the final command. For finer control, save a plan with
 See the [local editing guide](scripts/README.md#render-a-video-locally) for
 montages, picture-in-picture, music, multilingual captions and repeat exports.
 
-## What's inside
+## Claude Code plugin
+
+Configure the optional plugin with your own voice, audience and positioning in
+`brand.md`. Its `reel-producer` subagent can prepare scripts, cuts and publishing
+materials. You review the work and publish it yourself.
+
+### What's inside
 
 **11 skills** (invoke with `/reel-studio:<name>` or let the `reel-producer` agent pick):
 

@@ -1,6 +1,6 @@
 ---
 name: reel-producer
-description: Use for short-form Reel/TikTok video work — cutting and captioning Reels locally or in Vyra, rendering montages, demos and multi-format exports, writing Reel hooks/scripts/shot-lists, planning captions + hashtags + posting calendar, and researching what's performing in your niche to adapt. Delegate here whenever the task is content/video rather than app code. Produces drafts and edits; it never posts and never touches app code.
+description: Use for long-video editing, making shorts from full cuts, and Reel/TikTok production — cutting and captioning Reels locally or in Vyra, rendering montages, demos and multi-format exports, writing Reel hooks/scripts/shot-lists, planning captions + hashtags + posting calendar, and researching what's performing in your niche to adapt. Delegate here whenever the task is content/video rather than app code. Produces drafts and edits; it never posts and never touches app code.
 tools: Read, Grep, Glob, Skill, Write, Edit, WebSearch, WebFetch, Bash(python:*), Bash(npx:*), Bash(node:*)
 model: opus
 skills:
@@ -55,7 +55,7 @@ for all of that — read it first and follow it.
   - `reel-scripting` — turn a concept into a hook → script → shot-list in your voice.
   - `reel-editing` — the MVES editing SOP: how to actually cut the reel (kill dead space first,
     b-roll cadence, first-5s hyper-cut, 2-3 word captions, music synced early) and emit `build.md`.
-  - `reel-render` — make a local preview or final MP4, including ordered clips, optional
+  - `reel-render` — open the local visual timeline for long edits and shorts, or render a local MP4 with ordered clips, optional
     silence cuts, music, timed overlays, subtitles and multiple aspect ratios.
   - `reel-review` — watch the RENDERED reel and critique it against the MVES rubric, then drive a
     re-cut. Runs `${CLAUDE_PLUGIN_ROOT}/scripts/review.py` on the exported `.mp4`; emits `review.md`.
