@@ -100,7 +100,9 @@ def validate_edit(edit, paths, *, assets=None):
 
 
 def _timestamp(frame):
-    seconds, ms = divmod(round(frame * 1000 / FPS), 1000)
+    # FFmpeg truncates floating-point PTS for libass. Even an exact millisecond
+    # can land just below the boundary, so use the last whole ms before the frame.
+    seconds, ms = divmod(max(0, (frame * 1000 - 1) // FPS), 1000)
     hours, minutes = divmod(seconds // 60, 60)
     return f"{hours:02}:{minutes:02}:{seconds % 60:02},{ms:03}"
 

@@ -158,6 +158,33 @@ child.wait()
             self.assertEqual(self.wait_for(retry)["status"], "failed")
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
+    def test_decoded_short_preserves_one_frame_caption_and_exclusive_ends(self):
+        if b" subtitles " not in subprocess.check_output(["ffmpeg", "-v", "error", "-filters"]):
+            self.skipTest("FFmpeg needs libass for captions")
+        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi",
+                        "-i", "color=black:s=192x192:r=30:d=4", self.paths["v"]],
+                       check=True, timeout=15)
+        start, end = 4, 115
+        body = dict(request(), aspects=["1:1"], range=[start, end])
+        edit = body["edit"]
+        edit["clips"][0].update(start=0, end=120, speed=1, look="original")
+        edit["shorts"][0].update(start=start, end=end)
+        edit["music"] = None
+        # Frame 111 lands on 3700 ms, but floating-point PTS can truncate to 3699.
+        edit["captions"] = [dict(start=a, end=b, text="WHITE")
+                            for a, b in [(5, 6), (8, 11), (14, 18), (111, 112)]]
+        job = self.jobs.start(body, self.paths)["id"]
+        state = self.wait_for(job)
+        self.assertEqual(state["status"], "done", state)
+        pixels = subprocess.check_output([
+            "ffmpeg", "-v", "error", "-nostdin", "-i", self.jobs.file(job, "cut.mp4"),
+            "-vf", "scale=192:192", "-pix_fmt", "gray", "-f", "rawvideo", "-"], timeout=15)
+        stride = 192 * 192
+        self.assertEqual(len(pixels), (end - start) * stride)
+        visible = [start + i for i in range(end - start) if max(pixels[i*stride:(i+1)*stride]) > 150]
+        self.assertEqual(visible, [5, 8, 9, 10, 14, 15, 16, 17, 111])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
     def test_local_range_and_full_export(self):
         def make(path, source):
             subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi",
@@ -187,7 +214,7 @@ child.wait()
         self.assertEqual(plan["clips"][0]["start"], 0.1)
         self.assertEqual(plan["clips"][0]["end"], 0.59)
         self.assertEqual(plan["range_frames"], [5, 25])
-        self.assertIn("00:00:00,067 --> 00:00:00,667\nPremière\nprise",
+        self.assertIn("00:00:00,066 --> 00:00:00,666\nPremière\nprise",
                       paths["captions.srt"].read_text(encoding="utf-8"))
         for name in ("cut-9x16.mp4", "cut-1x1.mp4"):
             video, audio = json.loads(subprocess.check_output(
