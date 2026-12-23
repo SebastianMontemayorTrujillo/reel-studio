@@ -8,9 +8,25 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 RENDER = Path(__file__).resolve().parents[1] / "scripts" / "render.py"
+sys.path.insert(0, str(RENDER.parent))
+import render_graph
+
+
+class FilterScriptTests(unittest.TestCase):
+    @patch("render_graph.subprocess.run")
+    def test_file_option_follows_installed_ffmpeg(self, run):
+        run.return_value.returncode = 0
+        run.return_value.stdout = b"-filter_complex_script filename  read filtergraph"
+        self.assertEqual(render_graph.filter_script_option(), "-filter_complex_script")
+        run.return_value.stdout = b"-filter_complex <graph_description>  create filtergraph"
+        self.assertEqual(render_graph.filter_script_option(), "-/filter_complex")
+        run.return_value.returncode = 1
+        with self.assertRaises(RuntimeError):
+            render_graph.filter_script_option()
 
 
 def ffmpeg(*args):
@@ -80,6 +96,24 @@ class RenderTests(unittest.TestCase):
             self.check_media(path, size, 0.6)
             self.assertGreater(frame(path, 0.1)[0], 200)
             self.assertGreater(frame(path, 0.5)[1], 200)
+
+    def test_speed_change_excludes_audio_outside_trim(self):
+        self.render("take.mov", "--start", "0.5", "--end", "1.5", "--speed", "2",
+                    "--quality", "draft", "-o", "quiet.mp4")
+        audio = ffmpeg("-i", self.root / "quiet.mp4", "-vn", "-ac", "1", "-f", "s16le", "-")
+        self.assertTrue(audio and not any(audio))
+
+    def test_trim_to_last_held_frame(self):
+        for rate in (24, 25):
+            with self.subTest(rate=rate):
+                video = self.root / f"held-{rate}.mp4"
+                ffmpeg("-f", "lavfi", "-i",
+                       f"color=red:s=96x96:r={rate}:d=1,drawbox=c=blue:t=fill:enable='eq(n,{rate-1})'",
+                       "-c:v", "libx264", video)
+                output = self.root / f"last-{rate}.mp4"
+                self.render(video, "--quality", "draft", "--start", str(29 / 30), "-o", output)
+                self.check_media(output, (540, 960), 1 / 30, audio=False)
+                self.assertGreater(frame(output, 0)[2], 200)
 
     def test_single_frame_cuts_and_swapped_cache_entries(self):
         args = ["take.mov", "silent.mp4", "--quality", "draft", "--aspect", "9:16,1:1",
@@ -200,6 +234,9 @@ class RenderTests(unittest.TestCase):
         source = self.root / "original.mp4"
         shutil.copyfile(self.root / "silent.mp4", source)
         self.render("original.mp4", "-o", "./original.mp4", "--force", fails=True)
+        self.render("original.mp4", "-o", "new/../original.mp4", "--force", fails=True)
+        if (self.root / "ORIGINAL.mp4").exists():
+            self.render("original.mp4", "-o", "ORIGINAL.mp4", "--force", fails=True)
         self.assertEqual(source.read_bytes(), (self.root / "silent.mp4").read_bytes())
         for opts in [["--start", "0.9", "--end", "0.2"], ["--speed", "nan"],
                      ["--aspect", "9:16,bad"], ["--remove-silence"]]:

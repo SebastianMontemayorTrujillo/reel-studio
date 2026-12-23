@@ -175,6 +175,8 @@ def main() -> "None":
     out_path = Path(args.out) if args.out else ds_path.parent / "picks.json"
     if not out_path.is_absolute():
         out_path = (PROJECT_ROOT / out_path).resolve()
+    if out_path.exists() and out_path.samefile(ds_path):
+        die("choose a picks output separate from the dataset")
     out_path.write_text(json.dumps(picks, indent=2, ensure_ascii=False), encoding="utf-8")
 
     hidden_note = f" ({hidden} dropped: hidden/zero likes)" if hidden else ""

@@ -135,6 +135,9 @@ def main() -> "None":
         picks_path = (PROJECT_ROOT / picks_path).resolve()
     if not picks_path.exists():
         die(f"picks not found: {picks_path}. Run rank_outliers.py first.")
+    man_path = picks_path.parent / "breakdown_manifest.json"
+    if man_path.exists() and man_path.samefile(picks_path):
+        die("choose a picks file separate from the breakdown manifest")
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         die("ffmpeg/ffprobe not on PATH.")
     picks = json.loads(picks_path.read_text(encoding="utf-8"))
@@ -165,7 +168,6 @@ def main() -> "None":
         (folder / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
         manifest.append(meta)
 
-    man_path = picks_path.parent / "breakdown_manifest.json"
     man_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
     reels = [m for m in manifest if m["type"] == "reel" and m["media"].get("video")]
     print(f"# {len(manifest)} picks prepped -> {base}", file=sys.stderr)

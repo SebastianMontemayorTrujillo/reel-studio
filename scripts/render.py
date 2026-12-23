@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from stat import S_ISREG
 
 from render_graph import command
 from render_plan import FITS, FPS, LOOKS, ROOT, TRANSITIONS, dimensions, load_plan, prepare, probe
@@ -121,6 +122,7 @@ def export(args, plan):
     base = ROOT / args.out
     if base.suffix.lower() != ".mp4":
         raise ValueError("Output must end in .mp4")
+    base = base.parent.resolve() / base.name
     inputs = {Path(c["file"]) for c in plan["clips"] + plan["overlays"]}
     inputs.update(Path(plan[k]) for k in ("music", "captions") if k in plan)
     if args.plan:
@@ -128,13 +130,18 @@ def export(args, plan):
     ratios = plan["aspect"].split(",")
     outputs = {r: base if len(ratios) == 1 else base.with_name(f"{base.stem}-{r.replace(':', 'x')}.mp4")
                for r in ratios}
+    identity = {p: p.stat() for p in inputs}
     for path in outputs.values():
         for dest in (path, manifest(path)):
-            if (dest.is_symlink() or dest.resolve() in inputs or
-                    (dest.exists() and (not dest.is_file() or dest.stat().st_nlink > 1))):
+            try:
+                info = dest.lstat()
+            except FileNotFoundError:
+                continue
+            # On case-insensitive volumes different paths can name the same input.
+            if (not S_ISREG(info.st_mode) or info.st_nlink > 1 or
+                    any(os.path.samestat(info, original) for original in identity.values())):
                 raise ValueError(f"Output must be a distinct, regular file: {dest}")
 
-    identity = {p: p.stat() for p in inputs}
     key = fingerprint(plan, inputs)
     pending = {}
     for aspect, path in outputs.items():

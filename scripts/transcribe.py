@@ -244,8 +244,11 @@ def main():
         die(f"video not found: {src}")
     outputs = {kind: (PROJECT_ROOT / value).resolve()
                for kind, value in [("md", args.out), ("srt", args.srt), ("vtt", args.vtt)] if value}
-    if src in outputs.values() or len(set(outputs.values())) < len(outputs):
-        die("input and output paths must be distinct")
+    protected = [src]
+    for path in outputs.values():
+        if path in protected or (path.exists() and any(p.exists() and path.samefile(p) for p in protected)):
+            die("input and output paths must be distinct")
+        protected.append(path)
 
     english = args.language in (None, "en")
     model = args.model or ("base.en" if english else "base")
