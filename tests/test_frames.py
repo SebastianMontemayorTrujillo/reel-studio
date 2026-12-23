@@ -116,6 +116,9 @@ class FrameTests(unittest.TestCase):
         self.assertEqual(cover.read_bytes(), b"existing")
         self.cli("review.py", self.src.name, "--engine", "frames",
                  "--out", self.src.name, success=False)
+        alias = self.src.with_name(self.src.name.upper())
+        if alias.exists():
+            self.review("--out", alias, success=False)
         self.src.write_bytes(b"invalid video")
         result = self.cli("review.py", self.src.name, "--engine", "frames", success=False)
         self.assertNotIn("Traceback", result.stderr)

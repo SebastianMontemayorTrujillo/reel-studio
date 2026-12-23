@@ -4,8 +4,11 @@
   "version": "0.3.0",
   "description": "Edit long videos and shorts on a local visual timeline. Find spoken moments, render MP4s in four formats, and use the reel-producer subagent to script, review, animate, and research videos for your brand.",
   "author": {
-    "name": "Aiden Johnston"
+    "name": "Aiden Johnston",
+    "url": "https://github.com/AidenJohnston/reel-studio"
   },
+  "repository": "https://github.com/SebastianMontemayorTrujillo/reel-studio",
+  "privacyPolicyUrl": "https://github.com/SebastianMontemayorTrujillo/reel-studio#privacy",
   "license": "MIT",
   "keywords": [
     "reels",

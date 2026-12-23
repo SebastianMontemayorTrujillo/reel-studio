@@ -224,17 +224,21 @@ def main() -> "None":
         if not script_path.exists():
             die(f"script not found: {script_path}")
 
+    protected = [src, script_path] if script_path else [src]
     if args.out:
         out_path = (PROJECT_ROOT / args.out).resolve()
-        if out_path == src.resolve() or (script_path and out_path == script_path.resolve()):
-            die("choose a review output separate from the video and script")
-        if out_path.exists() and out_path.stat().st_nlink > 1:
-            die("refusing to overwrite a shared file")
+        if out_path.exists():
+            if any(out_path.samefile(p) for p in protected):
+                die("choose a review output separate from the video and script")
+            if out_path.stat().st_nlink > 1:
+                die("refusing to overwrite a shared file")
+            protected.append(out_path)
     if args.engine == "gemini":
         output = run_gemini(src, build_prompt(script_path), args.model)
     else:
         board = (PROJECT_ROOT / args.board).resolve() if args.board else None
-        if board and (board.suffix.lower() != ".html" or board in (src, script_path)
+        if board and (board.suffix.lower() != ".html"
+                      or (board.exists() and any(board.samefile(p) for p in protected))
                       or (args.out and board == out_path)):
             die("choose a separate .html path for the review board")
         cache_dir = PROJECT_ROOT / args.cache_dir if args.cache_dir else None

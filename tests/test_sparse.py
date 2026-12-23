@@ -15,6 +15,7 @@ from render_plan import FPS, Segment, Timeline, prepare
 
 
 class WindowTests(unittest.TestCase):
+    @patch("render_graph.filter_script_option", new=lambda: "-/filter_complex")
     def inputs(self, spans, copies=1, audio=False):
         clip = {"file": "source.mp4"}
         plan = {"quality": "draft", "clips": [clip] * copies, "overlays": []}
@@ -116,6 +117,7 @@ class SparseRenderTests(unittest.TestCase):
                     "-vf", effect, "-fps_mode", "vfr", "-c:v", "libx264", "-threads:v", "2", video,
                 ], check=True, timeout=30)
                 self.compare([{"file": video, "keep": [[9.6, 11.3]]}], 1)
+                self.compare([{"file": video, "start": 9.6, "end": 10}], 1)
 
     def test_delayed_audio_and_silent_tail_at_non_unit_speed(self):
         self.compare([{"file": self.delayed, "start": 0.12345, "speed": 1.25,

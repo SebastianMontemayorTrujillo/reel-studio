@@ -135,11 +135,11 @@ def main() -> "None":
     date = _dt.date.today().isoformat()
     niche = slugify(args.niche) if args.niche else "scan"
     if args.out:
-        out_path = Path(args.out)
-        if not out_path.is_absolute():
-            out_path = (PROJECT_ROOT / out_path).resolve()
+        out_path = (PROJECT_ROOT / args.out).resolve()
     else:
         out_path = PROJECT_ROOT / "marketing" / "research" / "_runs" / f"{date}-{niche}" / "dataset.json"
+    if args.handles_file and out_path.exists() and out_path.samefile(hf):
+        die("choose a dataset output separate from the handles file")
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     items = run_actor(token, handles, args.limit, args.days)

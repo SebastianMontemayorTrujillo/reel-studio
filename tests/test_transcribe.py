@@ -98,6 +98,9 @@ class TranscriptionTests(unittest.TestCase):
         self.assertEqual(self.model.call_count, 7)
 
     def test_invalid_paths_or_options_never_start_inference(self):
+        if (self.root / "TAKE.MP4").exists():
+            with self.assertRaises(SystemExit):
+                self.cli("--out", "TAKE.MP4")
         for flags in [("--vtt", "take.mp4"), ("--srt", "x", "--out", "./x"),
                       ("--language", "es", "--model", "tiny.en"), ("--words-per-cue", "0")]:
             with self.subTest(flags=flags), self.assertRaises(SystemExit):

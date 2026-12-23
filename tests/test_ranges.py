@@ -42,6 +42,7 @@ class RangeTests(unittest.TestCase):
                     self.assertEqual(selected["clips"], plan["clips"][1:])
                     self.assertEqual(result.segments[0].spans, [(4770, 4860)])
 
+    @patch("render_graph.filter_script_option", new=lambda: "-/filter_complex")
     def test_late_selection_prunes_sources_and_bounds_decode_on_original_seek_grid(self):
         plan = {"clips": [{"file": "unused.mp4"}, {"file": "long.mov"}],
                 "overlays": [], "quality": "draft", "range_frames": [4834, 4924]}

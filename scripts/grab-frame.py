@@ -72,7 +72,7 @@ def secs_label(seconds: float) -> str:
 
 def extract_one(video: Path, timestamp, out: Path, png: bool) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
-    if out.resolve() == video:
+    if out.exists() and out.samefile(video):
         die("choose an image output separate from the video")
     # -ss before -i is a fast seek. FFmpeg may succeed with no output past EOF,
     # so check a fresh destination before replacing any existing cover.
@@ -102,7 +102,7 @@ def do_candidates(args) -> "None":
         frames = sample_frames(video, work, count=args.n, max_edge=args.max_edge, cache_dir=args.cache_dir)
         for i, (t, path) in enumerate(frames, start=1):
             out = out_dir / f"cand_{i:02d}_{secs_label(t)}.jpg"
-            if out.resolve() == video:
+            if out.exists() and out.samefile(video):
                 die("choose a candidate folder separate from the video")
             if args.cache_dir:
                 path = Path(shutil.copyfile(path, work / path.name))

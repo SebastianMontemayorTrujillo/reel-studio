@@ -2,7 +2,11 @@
 
 _Status: **active, canonical**._
 
-This doctrine is distilled from Mino Lee's content course; it ships here for members of that paid community.
+**Source and permissions.** Aiden Johnston’s original Reel Studio plugin
+includes these notes distilled from Mino Lee’s content course. They are
+shared here with permission. The [MIT License](../LICENSE) covers Reel Studio’s
+software. Redistributing the notes in this directory outside the course
+community requires Mino Lee’s permission. [Original terms](https://github.com/AidenJohnston/reel-studio/blob/c07939d43c32ed7559f3d85c7dd399b8f02b2ed7/README.md#credits--licensing)
 
 This tree is the distilled **content-creation doctrine** that the reel skills read before writing a hook or
 a script. It is the "brain" of an in-house content consultant.

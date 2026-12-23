@@ -22,7 +22,11 @@ def capture(page, name):
 
 def exercise(url, temp):
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=shutil.which("chromium"), headless=True)
+        executable = shutil.which("chromium")
+        chrome = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+        if not executable and sys.platform == "darwin" and chrome.is_file():
+            executable = str(chrome)
+        browser = pw.chromium.launch(executable_path=executable, headless=True)
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))

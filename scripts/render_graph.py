@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import subprocess
 from dataclasses import replace
 from heapq import nlargest
 from pathlib import Path
@@ -78,8 +79,9 @@ def video_track(g, first, parts, segment, clip):
     if speed != 1:
         filters += ["settb=1/90000", f"setpts=N*{90000 // FPS}/{speed}", f"fps={FPS}",
                     "tpad=stop_mode=clone:stop=2", f"trim=end_frame={segment.frames}"]
-    # Normalize non-square pixels before fitting the picture.
-    filters += [f"settb=1/{FPS}", "setpts=N", "scale='trunc(iw*if(gt(sar,0),sar,1)/2)*2':ih", "setsar=1",
+    # Restore the constant rate after setpts for xfade, before fitting the picture.
+    filters += [f"settb=1/{FPS}", "setpts=N", f"fps={FPS}",
+                "scale='trunc(iw*if(gt(sar,0),sar,1)/2)*2':ih", "setsar=1",
                 LOOK[clip.get("look", "original")]]
     return g.add("".join(streams), ",".join(filters))
 
@@ -88,14 +90,16 @@ def audio_track(g, idx, segment, clip):
     samples = segment.frames * SAMPLES
     if not segment.audio:
         return g.add("", f"anullsrc=r=48000:cl=stereo,atrim=end_sample={samples}")
-    filters = ["aresample=48000:async=1:first_pts=0", "aformat=channel_layouts=stereo"]
+    # Use the same sample format for continuous and separately decoded audio.
+    filters = ["aresample=48000:async=1:first_pts=0", "aformat=sample_fmts=flt:channel_layouts=stereo"]
+    length = segment.spans[-1][1]
     if segment.spans != [(0, round(segment.length * FPS))]:
-        length = segment.spans[-1][1]
         # Match every audio packet to one video frame, including partial or delayed tracks.
         filters += [f"apad=whole_len={length*SAMPLES}", f"atrim=end_sample={length*SAMPLES}",
                     f"asetnsamples=n={SAMPLES}", f"aselect='{selection(segment)}'", "asetpts=N/SR/TB"]
     if clip.get("speed", 1) != 1:
-        filters.append(f"atempo={clip['speed']}")
+        # atempo reads ahead, so stop it from mixing in audio past the out point.
+        filters += [f"atrim=end_sample={length*SAMPLES}", f"atempo={clip['speed']}"]
     filters += [f"apad=whole_len={samples}", f"atrim=end_sample={samples}", "asetpts=N/SR/TB"]
     return g.add(f"[{idx}:a:0]", ",".join(filters))
 
@@ -147,15 +151,16 @@ def fit(g, stream, w, h, clip):
         stream = g.add(bg + fg, "overlay=(W-w)/2:(H-h)/2:shortest=1")
     else:
         stream = g.add(stream, f"{crop},scale={w}:{h},setsar=1")
-    return g.add(stream, f"fps={FPS},format=yuv420p")
+    # video_track already sets the frame rate. Resampling after overlay can drop its last frame.
+    return g.add(stream, "format=yuv420p")
 
 
 def picture(g, plan, timeline, sources, w, h, captions):
     tracks = [fit(g, src, w, h, clip) for src, clip in zip(sources, plan["clips"])]
     edited = join(g, tracks, plan, timeline)
-    if len(tracks) > 1 and not timeline.overlap:
-        # concat cannot infer a duration from a single-frame shot.
-        edited = g.add(edited, f"settb=1/{FPS},setpts=N")
+    if len(tracks) > 1:
+        # Rebuild the frame clock after transitions and single-frame cuts.
+        edited = g.add(edited, f"settb=1/{FPS},setpts=N,fps={FPS}")
     for item, src, seg in zip(plan["overlays"], sources[len(tracks):], timeline.layers):
         inset = item.get("layout") == "inset"
         size = (w // 5 * 2, h // 5 * 2) if inset else (w, h)
@@ -173,14 +178,30 @@ def picture(g, plan, timeline, sources, w, h, captions):
         if "_full_frames" in plan:
             # Hard cuts already have a 1/FPS time base. Let libass see the
             # original frame number, then restore zero-based output time.
-            subtitles = f"setpts=PTS+{plan['range_frames'][0]},{subtitles},setpts=PTS-STARTPTS"
+            subtitles = f"setpts=PTS+{plan['range_frames'][0]},{subtitles},setpts=PTS-STARTPTS,fps={FPS}"
         edited = g.add(edited, subtitles)
-    return g.add(edited, f"fps={FPS},format=yuv420p")
+    return g.add(edited, "format=yuv420p")
 
 
-def source_input(path, start, length):
-    return ["-threads", "2", "-ss", f"{start:.9f}", "-t", f"{length:.9f}",
-            "-protocol_whitelist", "file", "-i", path]
+def source_input(path, start, length, *, preroll=False):
+    # Keep the frame visible at the cut. Input -t would count keyframe preroll
+    # against the clip length, so the graph trims these inputs instead.
+    if preroll:
+        timing = ["-noaccurate_seek", "-ss", f"{start:.9f}"]
+    else:
+        timing = ["-ss", f"{start:.9f}", "-t", f"{length:.9f}"]
+    return ["-threads", "2", *timing, "-protocol_whitelist", "file", "-i", path]
+
+
+def filter_script_option():
+    # Probe the installed build. Older FFmpeg needs a dedicated file option.
+    options = subprocess.run(["ffmpeg", "-hide_banner", "-h", "long"],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if options.returncode:
+        raise RuntimeError("Cannot read FFmpeg options. Check the FFmpeg installation.")
+    if b"-filter_complex_script" in options.stdout.split():
+        return "-filter_complex_script"
+    return "-/filter_complex"
 
 
 def command(plan, timeline, outputs, scratch):
@@ -195,8 +216,11 @@ def command(plan, timeline, outputs, scratch):
     for i, (seg, clip) in enumerate(zip(timeline.segments + timeline.layers, clips)):
         parts = windows(seg, budget)
         budget -= len(parts) - 1
+        preroll = clip.get("start", 0) > 0
         for part in parts:
-            cmd += source_input(clip["file"], part.start, part.length)
+            # Sparse windows already have handles around the requested frames.
+            cmd += source_input(clip["file"], part.start, part.length,
+                                preroll=preroll and part.start == seg.start)
         sources.append(g.split(video_track(g, idx, parts, seg, clip), len(outputs)))
         voice_idx = idx
         idx += len(parts)
@@ -205,7 +229,7 @@ def command(plan, timeline, outputs, scratch):
                 # Seeking can change AAC noise synthesis. Decode audio only from
                 # the original start, through the last keep and its postroll.
                 end = min(seg.length, (seg.spans[-1][1] + HANDLE) / FPS)
-                cmd += ["-vn"] + source_input(clip["file"], seg.start, end)
+                cmd += ["-vn"] + source_input(clip["file"], seg.start, end, preroll=preroll)
                 voice_idx = idx
                 idx += 1
                 budget -= 1
@@ -226,7 +250,7 @@ def command(plan, timeline, outputs, scratch):
     if audio and (plan.get("_range") or full_bed):
         audio = g.add(audio, f"atrim=start_sample={start*SAMPLES}:end_sample={end*SAMPLES},asetpts=PTS-STARTPTS")
     tracks = g.split(audio, len(outputs), audio=True) if audio else None
-    cmd += ["-filter_complex_script", "filters.txt"]
+    cmd += [filter_script_option(), "filters.txt"]
     draft = plan["quality"] == "draft"
     for idx, (aspect, dest) in enumerate(outputs.items()):
         w, h = dimensions(aspect, plan["quality"])
@@ -236,7 +260,9 @@ def command(plan, timeline, outputs, scratch):
         cmd += ["-map", stream, "-c:v", "libx264", "-preset", "ultrafast" if draft else "veryfast",
                 "-crf", "27" if draft else "18", "-threads:v", "2" if len(outputs) > 1 else "4"]
         if tracks:
-            cmd += ["-map", tracks[idx], "-c:a", "aac", "-b:a", "128k" if draft else "192k"]
+            # Keep short exports consistent across changes to FFmpeg's default AAC coder.
+            cmd += ["-map", tracks[idx], "-c:a", "aac", "-aac_coder", "twoloop",
+                    "-b:a", "128k" if draft else "192k"]
         if (end - start) * 1000 % FPS:
             # MP4's default millisecond edit list can truncate the last AAC packet.
             cmd += ["-movie_timescale", "48000"]
