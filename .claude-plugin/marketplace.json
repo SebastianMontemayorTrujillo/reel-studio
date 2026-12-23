@@ -2,7 +2,7 @@
   "name": "reel-studio-marketplace",
   "description": "The Reel Studio content-production pipeline for Claude Code.",
   "owner": {
-    "name": "Aiden Johnston"
+    "name": "Sebastian Montemayor Trujillo"
   },
   "plugins": [
     {

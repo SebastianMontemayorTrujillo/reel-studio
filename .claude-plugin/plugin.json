@@ -4,8 +4,11 @@
   "version": "0.2.0",
   "description": "A full talking-head Reel production pipeline for Claude Code: script, edit, render local MP4s in four formats, review, animate, thumbnail, fetch media, and data-backed niche research, driven by a reel-producer subagent. Configure it for your own account with a brand.md file.",
   "author": {
-    "name": "Aiden Johnston"
+    "name": "Aiden Johnston",
+    "url": "https://github.com/AidenJohnston/reel-studio"
   },
+  "repository": "https://github.com/SebastianMontemayorTrujillo/reel-studio",
+  "privacyPolicyUrl": "https://github.com/SebastianMontemayorTrujillo/reel-studio#privacy",
   "license": "MIT",
   "keywords": [
     "reels",

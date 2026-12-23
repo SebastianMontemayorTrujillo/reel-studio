@@ -1,4 +1,5 @@
 # Python
+/.venv/
 __pycache__/
 *.pyc
 
@@ -8,7 +9,8 @@ renders/
 .hyperframes/
 .debug/
 
-# Secrets — never commit real keys
+# Private brand brief and credentials
+/brand.md
 .env
 .env.*
 !.env.example

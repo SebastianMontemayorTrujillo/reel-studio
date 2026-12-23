@@ -1,16 +1,12 @@
 # Reel Studio
 
-A **short-form video production pipeline** for Claude Code, packaged as a plugin. Install it,
-fill in one `brand.md` file, and a `reel-producer` subagent can script, cut, review, animate,
-thumbnail, fetch media for, and research short-form Reels for your account — following Mino Lee's
-Minimum Viable Editing Strategy (MVES) and a distilled hook/scripting/packaging doctrine.
+Reel Studio is an **open-source video production toolkit** under the [MIT License](LICENSE).
+Trim pauses, add captions, review cuts offline and export four aspect ratios
+from one edit. The optional Claude Code plugin helps you research, script
+and package short videos in your own voice.
 
-It does the legwork. You review and post. It never posts anything itself.
-
-> This is a genericized template. The *method* ships in the skills; the *brand* (your voice,
-> audience, positioning, look) is yours to set in `brand.md`.
-
----
+This project builds on [Aiden Johnston’s original Reel Studio plugin](https://github.com/AidenJohnston/reel-studio)
+and **Mino Lee’s Minimum Viable Editing Strategy**. [Origins and licensing](#origins-and-licensing)
 
 ## Render locally
 
@@ -55,24 +51,22 @@ Plus the **`reel-producer`** subagent that orchestrates them, the **content doct
 
 ---
 
-## Install
+## Install the optional Claude Code plugin
 
 ### 1. Add the plugin
+
 ```
-/plugin marketplace add <this-repo-git-url-or-local-path>
+/plugin marketplace add SebastianMontemayorTrujillo/reel-studio
 /plugin install reel-studio@reel-studio-marketplace
 ```
-(Local test: `/plugin marketplace add C:\path\to\reel-studio`)
 
 This installs the skills, the `reel-producer` agent, and the Vyra MCP into your Claude Code.
 
 ### 2. Configure your brand (required)
-Copy the config template to the root of the project where you'll make reels, and fill it in:
-```
-cp templates/brand.example.md ./brand.md
-```
-Every skill reads `brand.md` first. This is what makes the output sound like *you* and not a
-generic template. Spend ten minutes here.
+
+Save a copy of the [brand template](templates/brand.example.md) as `brand.md`
+in the project where you make videos. Describe your voice, audience and
+visual style there. The plugin reads the brief before producing content.
 
 ### 3. Install the tooling the plugin can't bundle
 The skills call out to command-line tools. Install what you need for the skills you'll use:
@@ -127,11 +121,44 @@ send it elsewhere, set `REEL_STUDIO_ROOT` to your project root, or run from that
 
 ---
 
-## Credits & licensing
+## Privacy
 
-- The editing SOP and the `doctrine/` files are distilled from **Mino Lee's** content course and
-  ship here for members of that paid community. Do not redistribute the doctrine outside that
-  community without his OK.
-- The plugin scaffolding, scripts, and skills are MIT-licensed (see `plugin.json`).
-- Third-party tools (ffmpeg, yt-dlp, HyperFrames, Vyra, Apify, Gemini) carry their own licenses and
-  terms — you supply your own accounts/keys.
+Local rendering and `review.py --engine frames` process footage on your
+computer. Review boards contain still images. Render plans and
+`.mp4.render.json` files can include absolute file paths. Share the exported
+MP4 and keep the project files private.
+
+The default `review.py` engine uploads the video and any supplied script to
+Google Gemini. The optional Vyra connection sends editing requests to Vyra.
+Competitor research sends the handles you choose to Apify. Media searches
+and downloads contact the providers you select. When you run a skill in
+Claude Code, its settings govern which project files the agent can access.
+
+## Run the tests
+
+From the repository root, run `python -m unittest discover -s tests -v`.
+The suite generates its own media and uses local test doubles for online
+services. Install FFmpeg and ffprobe to include the media checks.
+
+## Origins and licensing
+
+**Aiden Johnston** created the original Reel Studio plugin. His idea was to
+give a single production agent a creator’s brand brief and a set of skills
+for taking a Reel from script to final review. [Original implementation](https://github.com/AidenJohnston/reel-studio/commit/c07939d43c32ed7559f3d85c7dd399b8f02b2ed7)
+
+**Mino Lee’s** content course inspired the guidance on hooks, scripting
+and packaging. His Minimum Viable Editing Strategy (MVES) puts pacing first,
+followed by B-roll, captions and effects. [Editing workflow](skills/reel-editing/SKILL.md)
+
+**Sebastian Montemayor Trujillo** added the local FFmpeg renderer,
+multi-format exports, timed captions and offline review board to this edition.
+
+The **software is open source**. You can use, modify, distribute and sell
+the scripts, plugin and skills under the [MIT License](LICENSE). Include the
+copyright and license notices with copies or substantial portions.
+
+The course-derived notes in [`doctrine/`](doctrine/README.md) are shared here
+with permission and have separate redistribution terms. Publishing those
+notes outside the course community requires Mino Lee’s permission.
+Third-party tools and services retain their own licenses and terms.
+[Original licensing terms](https://github.com/AidenJohnston/reel-studio/blob/c07939d43c32ed7559f3d85c7dd399b8f02b2ed7/README.md#credits--licensing)
