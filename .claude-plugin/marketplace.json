@@ -8,7 +8,7 @@
     {
       "name": "reel-studio",
       "source": "./",
-      "description": "Script, edit, render local videos, review, animate, thumbnail, fetch, and research short-form Reels, driven by a reel-producer subagent and configured with your own brand.md."
+      "description": "Edit long videos and shorts locally, then render MP4s in four formats. Includes the reel-producer subagent and brand-specific production skills."
     }
   ]
 }

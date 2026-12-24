@@ -9,11 +9,19 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from stat import S_ISREG
 
 from render_graph import command
 from render_plan import FITS, FPS, LOOKS, ROOT, TRANSITIONS, dimensions, load_plan, prepare, probe
+
+
+def frame_range(value):
+    start, _, end = value.partition(":")
+    if not start.isdecimal() or not end.isdecimal():
+        raise argparse.ArgumentTypeError("expected START:END in whole frames")
+    return [int(start), int(end)]
 
 
 def parse_args():
@@ -23,6 +31,8 @@ def parse_args():
     p.add_argument("-o", "--out", help="output .mp4, with aspect suffixes for multiple formats")
     p.add_argument("--dry-run", action="store_true", help="print editable, resolved plan without encoding")
     p.add_argument("--force", action="store_true", help="re-render and replace existing output files")
+    p.add_argument("--range-frames", type=frame_range, metavar="START:END",
+                   help="export edited frames from START up to but excluding END (30 fps)")
     p.add_argument("--quality", choices=("draft", "final"), help="quick preview or full size (default)")
     p.add_argument("--aspect", help="comma-separated 9:16 (default), 4:5, 1:1, 16:9")
     p.add_argument("--transition", choices=TRANSITIONS, help="between clips, default cut")
@@ -84,18 +94,56 @@ def reusable(path, key, aspect):
         return False
 
 
-def verify(path, size, timeline, audio_expected):
+def select_range(plan, timeline):
+    """Narrow hard cuts before decoding. Trim time-dependent effects after composition."""
+    start, end = plan.get("range_frames", (0, timeline.frames))
+    if start == 0 and end == timeline.frames:
+        return plan, timeline
+    # Preserve limiter history when mixing a voice track with a music bed.
+    if (timeline.overlap or timeline.layers or ("music" in plan and timeline.audio)
+            or any(clip.get("speed", 1) != 1 for clip in plan["clips"])):
+        return {**plan, "_range": (start, end)}, timeline
+
+    # Preserve each source's original seek grid. The graph bounds decoding
+    # around the remaining spans and pads silent sections of the full mix.
+    clips, segments = [], []
+    cursor = 0
+    for clip, segment in zip(plan["clips"], timeline.segments):
+        spans = []
+        for a, b in segment.spans:
+            left, right = max(start - cursor, 0), min(end - cursor, b - a)
+            if left < right:
+                spans.append((a + left, a + right))
+            cursor += b - a
+        if spans:
+            clips.append(clip)
+            segments.append(replace(segment, spans=spans, frames=sum(b - a for a, b in spans)))
+    # Burn captions and fade music on the original timeline even when the
+    # picture has already been trimmed to the selected frames.
+    selected = {**plan, "clips": clips, "_full_frames": timeline.frames}
+    return selected, replace(timeline, segments=segments, frames=end - start)
+
+
+def prepare_output(plan):
+    timeline = prepare(plan)
+    start, end = plan.get("range_frames", (0, timeline.frames))
+    if end > timeline.frames:
+        raise ValueError(f"range_frames ends at {end} but the edited timeline has {timeline.frames} frames")
+    return timeline, end - start
+
+
+def verify(path, size, frames, audio_expected):
     video, audio, length = probe(path)
-    expected = timeline.frames / FPS
+    expected = frames / FPS
     if (not video or video["codec_name"] != "h264" or video["pix_fmt"] != "yuv420p"
             or (video["width"], video["height"]) != size
-            or int(video.get("nb_frames", 0)) != timeline.frames
+            or int(video.get("nb_frames", 0)) != frames or video.get("avg_frame_rate") != f"{FPS}/1"
             or abs(length - expected) > 1 / FPS
             or bool(audio) != audio_expected
-            or (audio and (audio["codec_name"] != "aac" or
+            or (audio and (audio["codec_name"] != "aac" or audio.get("sample_rate") != "48000" or
                            abs(float(audio.get("duration", 0)) - expected) > 0.06))):
         raise RuntimeError(f"Unexpected output streams or timing in {path.name} "
-                           f"(expected {size}, {timeline.frames} frames, got {length:.3f}s)")
+                           f"(expected {size}, {frames} frames, got {length:.3f}s)")
 
 
 def publish(source, dest, force):
@@ -154,21 +202,26 @@ def export(args, plan):
     if not pending:
         return outputs
 
-    timeline = prepare(plan)
+    timeline, frames = prepare_output(plan)
+    graph_plan, graph_timeline = select_range(plan, timeline)
     base.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".render-", dir=base.parent) as tmp:
         scratch = Path(tmp).resolve()
         stage = {r: scratch / f"video-{i}.mp4" for i, r in enumerate(pending)}
-        cmd = command(plan, timeline, stage, scratch)
-        print(f"Rendering {timeline.frames/FPS:.2f}s in {', '.join(stage)}...", file=sys.stderr)
-        result = subprocess.run(cmd, cwd=scratch, capture_output=True, encoding="utf-8", errors="replace")
+        cmd = command(graph_plan, graph_timeline, stage, scratch)
+        print(f"Rendering {frames/FPS:.2f}s in {', '.join(stage)}...", file=sys.stderr)
+        progress = os.environ.get("REEL_STUDIO_PROGRESS") == "1"
+        if progress:
+            print(f"total_frames={frames}", flush=True)
+        result = subprocess.run(cmd, cwd=scratch, stdout=None if progress else subprocess.PIPE,
+                                stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
         if result.returncode:
             raise RuntimeError(f"FFmpeg failed: {result.stderr.strip()[:1500]}")
         for aspect, path in stage.items():
             size = dimensions(aspect, plan["quality"])
-            verify(path, size, timeline, timeline.audio or "music" in plan)
+            verify(path, size, frames, timeline.audio or "music" in plan)
             record = {"key": key, "sha256": sha256(path), "aspect": aspect, "size": size,
-                      "frames": timeline.frames, "fps": FPS, "plan": plan}
+                      "frames": frames, "fps": FPS, "plan": plan}
             manifest(path).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
 
         for path, stat in identity.items():
@@ -188,8 +241,9 @@ def main():
     try:
         plan = load_plan(args)
         if args.dry_run:
-            timeline = prepare(plan)
-            print(f"Planned {timeline.frames} frames, {timeline.frames/FPS:.2f}s", file=sys.stderr)
+            _, frames = prepare_output(plan)
+            unit = "frame" if frames == 1 else "frames"
+            print(f"Planned {frames} {unit}, {frames/FPS:.2f}s", file=sys.stderr)
             print(json.dumps(plan, indent=2, allow_nan=False))
         else:
             for path in export(args, plan).values():

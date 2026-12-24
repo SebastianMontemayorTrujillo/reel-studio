@@ -27,3 +27,6 @@ _frames/
 /marketing/assets/
 /marketing/reels/**/*.mp4
 /marketing/reels/**/*.html
+
+# Local editor state, imports and private render plans
+.reel-studio/

@@ -2,6 +2,12 @@
 
 Tooling for the reel-producer agent.
 
+## Visual timeline
+
+Run `python scripts/studio.py` for the demo or add video paths in playback
+order. See the [editor guide](../docs/studio.md) for project storage, caption
+search, short selections, private exports and troubleshooting.
+
 ## Render a video locally
 
 Run these commands in your project. Substitute the plugin’s absolute `scripts/` path
@@ -39,7 +45,7 @@ Start with [edit.example.json](../templates/edit.example.json). Replace its exam
 paths with local videos. Paths are absolute or relative to `REEL_STUDIO_ROOT`
 (default current working directory), even inside a nested JSON file. Use either
 positional files or `--plan`. Command-line settings override plan values.
-Clip flags apply to every main clip. All times are seconds.
+Clip flags apply to every main clip. Times are seconds except for the edited frame range.
 
 | Field | Meaning |
 |---|---|
@@ -54,6 +60,7 @@ Clip flags apply to every main clip. All times are seconds.
 | `overlays` | Optional array. Each muted video has `file`, optional source `start`, edited timeline `at`, `duration` and `layout` (`fill` or upper-right `inset`). Later layers appear above earlier ones. |
 | `music`, `music_db` | Local track, looped with a fade at the end. Gain from −80 to 0 dB, default −18 dB. Check the balance and rights before use. |
 | `captions` | Local SRT or VTT on the edited timeline. Burned above all video layers. Re-time after changing trims, overlaps or speed. |
+| `range_frames` | Optional half-open edited frame interval. `[90, 180]` exports three seconds starting at 00:03. CLI `--range-frames 90:180` overrides it. The original timeline still determines caption timing, music and fades. |
 | `quality`, `aspect` | `draft` or `final` (default), and a comma-separated aspect string. Defaults to `9:16`. |
 
 | Aspect | Draft | Final |

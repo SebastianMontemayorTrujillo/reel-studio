@@ -1,7 +1,7 @@
 ---
 name: reel-render
 description: >-
-  Render a local MP4 from video footage or an edit plan. Use for quick cuts,
+  Open a local visual editor or render long videos and shorts from footage or an edit plan. Use for quick cuts,
   silence trimming, montages, product demos, picture-in-picture, music,
   subtitles, transitions, and batch exports for Reels, feeds and YouTube.
   Runs FFmpeg locally without Vyra, cloud uploads or an API key.
@@ -20,6 +20,20 @@ also needs the subtitles filter (libass). Paths in a plan resolve against the
 project root (`REEL_STUDIO_ROOT` or the working directory). Check
 `${CLAUDE_PLUGIN_ROOT}/scripts/README.md` for the full field reference and
 `${CLAUDE_PLUGIN_ROOT}/templates/edit.example.json` for a starting point.
+
+## Edit interactively
+
+For hands-on editing, run `python "${CLAUDE_PLUGIN_ROOT}/scripts/studio.py" take.mp4 --project .reel-studio/cut`
+from the project root with the creator's chosen video paths. Give the creator
+the printed local URL privately and keep the process running during editing.
+For a demo, omit the paths and project flag. The editor stores a local timeline
+and exports an editable `plan.json` with private absolute paths. Keep the original
+files in place. Read `${CLAUDE_PLUGIN_ROOT}/docs/studio.md` for detailed controls.
+
+A short uses the finished 30 fps edit clock. For example, use
+`--range-frames 90:180` with the full plan to export seconds 3 through 6,
+excluding frame 180. Preserve the long version. Recheck marked selections
+and cues after structural edits. Use the saved plan for repeatable renders.
 
 ## Choose a cut
 

@@ -1,12 +1,33 @@
 # Reel Studio
 
-Reel Studio is an **open-source video production toolkit** under the [MIT License](LICENSE).
-Trim pauses, add captions, review cuts offline and export four aspect ratios
-from one edit. The optional Claude Code plugin helps you research, script
-and package short videos in your own voice.
+Reel Studio is an **open-source video editor** under the [MIT License](LICENSE).
+Edit a full video and save the best moments as shorts in one local project.
+Trim and rearrange clips, search subtitles, reframe the picture and export
+several sizes together. The visual editor works offline. The optional Claude
+Code plugin adds scripting, research, review and production tools.
 
 This project builds on [Aiden Johnston’s original Reel Studio plugin](https://github.com/AidenJohnston/reel-studio)
 and **Mino Lee’s Minimum Viable Editing Strategy**. [Origins and licensing](#origins-and-licensing)
+
+![Reel Studio on the bundled harbor project](docs/studio.png)
+
+## Open the editor
+
+Install Python 3.10+ and FFmpeg 5.1+ with ffprobe, libx264, AAC and libass.
+From this folder, run the first command to try the bundled ten-second example.
+Use the second command for your own footage.
+
+```bash
+python scripts/studio.py
+python scripts/studio.py interview.mp4 closeup.mp4 --project .reel-studio/interview
+```
+
+Open the private URL printed in the terminal. Keep the terminal open while
+editing. Press **Space** to play, **S** to split, **I** and **O** to mark a
+passage, then **Create short**. Export a vertical draft to check the crop.
+Run the same command again to resume. Browser imports are local copies.
+
+[Editor guide](docs/studio.md) · [Performance results and roadmap](tasks/plan.md) · [Implementation plan](docs/superpowers/plans/2026-12-12-studio.md)
 
 ## Render locally
 
@@ -28,7 +49,13 @@ Check the cut before the final command. For finer control, save a plan with
 See the [local editing guide](scripts/README.md#render-a-video-locally) for
 montages, picture-in-picture, music, multilingual captions and repeat exports.
 
-## What's inside
+## Claude Code plugin
+
+Configure the optional plugin with your own voice, audience and positioning in
+`brand.md`. Its `reel-producer` subagent can prepare scripts, cuts and publishing
+materials. You review the work and publish it yourself.
+
+### What's inside
 
 **11 skills** (invoke with `/reel-studio:<name>` or let the `reel-producer` agent pick):
 
@@ -123,7 +150,7 @@ send it elsewhere, set `REEL_STUDIO_ROOT` to your project root, or run from that
 
 ## Privacy
 
-Local rendering and `review.py --engine frames` process footage on your
+The editor, local rendering and `review.py --engine frames` process footage on your
 computer. Review boards contain still images. Render plans and
 `.mp4.render.json` files can include absolute file paths. Share the exported
 MP4 and keep the project files private.
@@ -139,6 +166,8 @@ Claude Code, its settings govern which project files the agent can access.
 From the repository root, run `python -m unittest discover -s tests -v`.
 The suite generates its own media and uses local test doubles for online
 services. Install FFmpeg and ffprobe to include the media checks.
+Run `node --test tests/model.test.mjs` for the timeline model and
+`python tests/studio_browser.py` for the optional Playwright browser workflow.
 
 ## Origins and licensing
 
@@ -150,8 +179,9 @@ for taking a Reel from script to final review. [Original implementation](https:/
 and packaging. His Minimum Viable Editing Strategy (MVES) puts pacing first,
 followed by B-roll, captions and effects. [Editing workflow](skills/reel-editing/SKILL.md)
 
-**Sebastian Montemayor Trujillo** added the local FFmpeg renderer,
-multi-format exports, timed captions and offline review board to this edition.
+**Sebastian Montemayor Trujillo** added the offline timeline editor,
+short selections, local FFmpeg renderer, multi-format exports, timed
+captions and offline review board to this edition.
 
 The **software is open source**. You can use, modify, distribute and sell
 the scripts, plugin and skills under the [MIT License](LICENSE). Include the
